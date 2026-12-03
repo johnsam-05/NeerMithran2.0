@@ -1,0 +1,108 @@
+import { Activity as ActivityIcon, Cpu, LayoutDashboard, MapPin, Settings as SettingsIcon } from "lucide-react";
+import { NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Chip, Notice } from "./components/ui";
+import { SOURCE_LABEL } from "./format";
+import { Activity } from "./pages/Activity";
+import { Nodes } from "./pages/Nodes";
+import { Overview } from "./pages/Overview";
+import { Settings } from "./pages/Settings";
+import { useStore } from "./store";
+
+const TITLES: Record<string, string> = {
+  "/": "Farm overview",
+  "/nodes": "Nodes",
+  "/settings": "Settings",
+  "/activity": "Activity",
+};
+
+function StatusChips() {
+  const { connected, status, weather, nodes } = useStore();
+  const serial = status?.transports.find((t) => t.kind === "serial");
+  const list = Object.values(nodes).filter((n) => n.registered);
+  const online = list.filter((n) => n.online).length;
+  return (
+    <div className="chips" aria-label="System status">
+      <Chip tone={connected ? "good" : "critical"}>{connected ? "Gateway live" : "Gateway disconnected"}</Chip>
+      <Chip tone={serial ? (serial.connected ? "good" : "critical") : undefined}>
+        {serial ? `Link ${serial.port} ${serial.connected ? "connected" : "not found"}` : "No USB link"}
+      </Chip>
+      <Chip tone={list.length && online === list.length ? "good" : online ? "warning" : "critical"}>
+        {online}/{list.length} nodes online
+      </Chip>
+      {weather && (
+        <Chip tone={weather.source === "live" ? "good" : "warning"}>
+          {status?.internet ? "Internet" : "Offline"} · {SOURCE_LABEL[weather.source]}
+        </Chip>
+      )}
+    </div>
+  );
+}
+
+export function App() {
+  const { loaded, error, nodes, status } = useStore();
+  const pending = Object.values(nodes).filter((n) => !n.registered).length;
+  const path = useLocation().pathname;
+
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <div className="brand">
+          <img src="/favicon.svg" alt="" />
+          <div>
+            <strong>NeerMithran</strong>
+            <span>Smart irrigation</span>
+          </div>
+        </div>
+        <nav className="nav" aria-label="Main">
+          <NavLink to="/" end>
+            <LayoutDashboard size={17} /> Overview
+          </NavLink>
+          <NavLink to="/nodes">
+            <Cpu size={17} /> Nodes {pending > 0 && <span className="count">{pending}</span>}
+          </NavLink>
+          <NavLink to="/activity">
+            <ActivityIcon size={17} /> Activity
+          </NavLink>
+          <NavLink to="/settings">
+            <SettingsIcon size={17} /> Settings
+          </NavLink>
+        </nav>
+        <div className="sidebar-foot">Gateway v{status?.version ?? "—"}</div>
+      </aside>
+
+      <main className="main">
+        <header className="topbar">
+          <div>
+            <h1>{TITLES[path] ?? "NeerMithran"}</h1>
+            {status && (
+              <div className="where">
+                <MapPin size={13} /> {status.location.name}
+              </div>
+            )}
+          </div>
+          <StatusChips />
+        </header>
+
+        {!loaded ? (
+          <div className="loading">
+            {error ? (
+              <Notice tone="critical">
+                Can't reach the gateway ({error}). Is <code>python -m neermithran</code> running?
+              </Notice>
+            ) : (
+              "Connecting to the gateway…"
+            )}
+          </div>
+        ) : (
+          <Routes>
+            <Route path="/" element={<Overview />} />
+            <Route path="/nodes" element={<Nodes />} />
+            <Route path="/activity" element={<Activity />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="*" element={<Overview />} />
+          </Routes>
+        )}
+      </main>
+    </div>
+  );
+}

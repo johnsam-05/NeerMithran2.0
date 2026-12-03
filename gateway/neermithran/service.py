@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from fastapi import WebSocket
@@ -477,7 +477,12 @@ class Gateway:
         if decision.start_cooldown:
             runtime.cooldown_until = now + COOLDOWN_S
         if zone["mode"] == "manual" and runtime.manual_until and runtime.manual_until <= now:
+            # A timed manual run is a one-off override: hand control back to auto.
             runtime.manual_until = 0.0
+            self.db.update_zone(zone_id, mode="auto")
+            zone = self.db.get_zone(zone_id)  # type: ignore[assignment]
+            self.event("info", "pump", f"{zone['name']}: manual run finished — back to automatic control", zone_id=zone_id)
+            decision = decide(replace(inputs, mode="auto", manual_until=0.0))
 
         runtime.decision = {
             **decision.to_dict(),

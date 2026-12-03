@@ -90,3 +90,17 @@ def test_location_and_link_settings(client):
 
     client.put("/api/settings/link", json={"serial_port": "", "simulator": False})
     assert not [n for n in client.get("/api/nodes").json() if n["simulated"]]
+
+
+def test_timed_manual_run_returns_to_auto(client):
+    wait_for(lambda: any(n["id"] == "SIM-W1" and n["online"] for n in client.get("/api/nodes").json()))
+    client.post("/api/zones/SIM/pump", json={"on": True, "minutes": 0.01})
+    wait_for(lambda: next(z for z in client.get("/api/zones").json() if z["id"] == "SIM")["mode"] == "auto")
+    messages = [e["message"] for e in client.get("/api/events").json()]
+    assert any("back to automatic" in m for m in messages)
+
+
+def test_stop_keeps_manual_off(client):
+    client.post("/api/zones/SIM/pump", json={"on": False})
+    time.sleep(0.4)
+    assert next(z for z in client.get("/api/zones").json() if z["id"] == "SIM")["mode"] == "manual"
