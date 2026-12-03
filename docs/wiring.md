@@ -62,13 +62,17 @@ Raw readings differ between sensors, so calibrate from the dashboard:
 
 | E220 pin | Nano pin | Notes |
 |---|---|---|
-| M0 | GND | Normal (transparent) mode |
-| M1 | GND | Normal (transparent) mode |
+| M0 | **D6** | Firmware switches modes |
+| M1 | **D7** | Firmware switches modes |
 | RXD | **D5** | Nano TX → module RX |
 | TXD | **D4** | Module TX → Nano RX |
 | AUX | — | Not used |
 | VCC | 5V | |
 | GND | GND | |
+
+At boot the firmware sets every module to the same channel (866.125 MHz, inside
+India's 865–867 MHz licence-free band) and air rate, so no separate
+configuration tool is needed.
 
 Screw on the antenna **before** powering the module.
 Then set `LINK_LORA` to `1` in `config.h` and flash again.
