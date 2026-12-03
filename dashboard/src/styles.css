@@ -982,3 +982,226 @@ select {
   border-radius: 8px;
   padding: 5px 8px;
 }
+.user-box {
+  flex-wrap: wrap;
+}
+.user-box .simple-switch {
+  flex: 1 0 100%;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+/* ---- Simple view: big, calm, high contrast -------------------------------- */
+.simple {
+  min-height: 100vh;
+  background: var(--page);
+  font-size: 1.15rem;
+}
+.simple-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.simple-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.simple-lang {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.simple-lang button {
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  min-height: 44px;
+}
+.simple-lang button.on {
+  background: var(--brand);
+  color: #fff;
+  font-weight: 650;
+}
+.simple-main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.simple-hello {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 650;
+}
+.simple-zone {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.simple-zone h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.simple-sim {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-radius: 99px;
+  padding: 3px 10px;
+}
+.simple-status {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  border-radius: 14px;
+  padding: 16px 18px;
+  background: var(--surface-2);
+  border-left: 6px solid var(--text-3);
+}
+.simple-status-icon {
+  flex: none;
+  line-height: 0;
+}
+.simple-status-title {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.simple-status-detail {
+  margin-top: 4px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.simple-status.tone-good {
+  border-left-color: var(--good);
+}
+.simple-status.tone-good .simple-status-icon {
+  color: var(--good-text);
+}
+.simple-status.tone-water {
+  border-left-color: var(--water);
+  background: var(--water-soft);
+}
+.simple-status.tone-water .simple-status-icon {
+  color: var(--water);
+}
+.simple-status.tone-warning {
+  border-left-color: var(--warning);
+}
+.simple-status.tone-warning .simple-status-icon {
+  color: var(--warning-text);
+}
+.simple-status.tone-critical {
+  border-left-color: var(--critical);
+}
+.simple-status.tone-critical .simple-status-icon {
+  color: var(--critical-text);
+}
+.simple-gauges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.simple-gauge {
+  background: var(--surface-2);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.simple-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 1rem;
+}
+.simple-number {
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1.1;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.simple-word {
+  font-size: 1.2rem;
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.simple-bar {
+  height: 14px;
+  border-radius: 99px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.simple-bar div {
+  height: 100%;
+  border-radius: 99px;
+}
+.simple-actions {
+  display: flex;
+}
+.simple-btn {
+  font: inherit;
+  font-size: 1.3rem;
+  font-weight: 700;
+  border: 0;
+  border-radius: 14px;
+  padding: 16px 22px;
+  min-height: 72px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  color: #fff;
+}
+.simple-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.simple-btn.start {
+  background: var(--water);
+}
+.simple-btn.stop {
+  background: var(--critical);
+}
+.simple-btn.auto {
+  background: var(--brand);
+  margin-top: 12px;
+  min-height: 56px;
+  font-size: 1.1rem;
+}
+.simple-btn-sub {
+  font-size: 1rem;
+  font-weight: 500;
+  opacity: 0.9;
+}
+.simple-error {
+  margin: 0;
+  color: var(--critical-text);
+  font-weight: 600;
+}

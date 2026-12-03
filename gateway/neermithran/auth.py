@@ -31,7 +31,7 @@ MAX_FAILURES = 5
 LOCKOUT_S = 60
 
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
-DEFAULT_PREFS = {"mode": "simple"}
+DEFAULT_PREFS = {"mode": "simple", "lang": "en"}
 
 
 class AuthError(ValueError):

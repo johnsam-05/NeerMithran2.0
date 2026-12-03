@@ -214,12 +214,13 @@ export interface Overview {
 
 export type Role = "admin" | "user";
 export type Mode = "simple" | "advanced";
+export type Lang = "en" | "ta";
 
 export interface User {
   username: string;
   display_name: string;
   role: Role;
-  prefs: { mode: Mode };
+  prefs: { mode: Mode; lang: Lang };
   created_at: number;
 }
 
