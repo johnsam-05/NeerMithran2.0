@@ -77,6 +77,16 @@ CREATE TABLE IF NOT EXISTS forecasts (
     longitude   REAL NOT NULL,
     payload     TEXT NOT NULL
 );
+
+-- Daily observed weather (Open-Meteo archive) for the farm's location:
+-- used for the water-savings report and to train the offline forecast model.
+CREATE TABLE IF NOT EXISTS weather_history (
+    latitude    REAL NOT NULL,
+    longitude   REAL NOT NULL,
+    date        TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    PRIMARY KEY (latitude, longitude, date)
+);
 """
 
 NODE_FIELDS = {
@@ -252,6 +262,36 @@ class Database:
         return {"fetched_at": row["fetched_at"], "payload": json.loads(row["payload"])}
 
     # ---- helpers ----------------------------------------------------------
+    # ---- weather history --------------------------------------------------
+    @staticmethod
+    def _grid(value: float) -> float:
+        return round(float(value), 2)
+
+    def save_history(self, latitude: float, longitude: float, days: list[dict]) -> int:
+        lat, lon = self._grid(latitude), self._grid(longitude)
+        self.conn.executemany(
+            "INSERT INTO weather_history(latitude, longitude, date, data) VALUES(?, ?, ?, ?) "
+            "ON CONFLICT(latitude, longitude, date) DO UPDATE SET data=excluded.data",
+            [(lat, lon, d["date"], json.dumps(d)) for d in days],
+        )
+        self.conn.commit()
+        return len(days)
+
+    def load_history(self, latitude: float, longitude: float) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT data FROM weather_history WHERE latitude=? AND longitude=? ORDER BY date",
+            (self._grid(latitude), self._grid(longitude)),
+        ).fetchall()
+        return [json.loads(r["data"]) for r in rows]
+
+    def history_range(self, latitude: float, longitude: float) -> tuple[str | None, str | None, int]:
+        row = self.conn.execute(
+            "SELECT MIN(date) AS first, MAX(date) AS last, COUNT(*) AS n FROM weather_history "
+            "WHERE latitude=? AND longitude=?",
+            (self._grid(latitude), self._grid(longitude)),
+        ).fetchone()
+        return row["first"], row["last"], row["n"]
+
     def _update(self, table: str, allowed: set[str], key: str, changes: dict) -> None:
         unknown = set(changes) - allowed
         if unknown:
