@@ -193,9 +193,21 @@ void pumpStart(unsigned long durS) {
   pumpLeaseEndMs = now + durS * 1000UL;
 }
 
+// While the pump runs, the tank level is checked every few seconds no matter
+// how long the report interval is, so the dry cut-off reacts quickly.
+const unsigned long PUMP_TANK_CHECK_MS = 2000UL;
+unsigned long lastTankCheckMs = 0;
+
 void checkPumpSafety() {
   if (!pumpOn) return;
   unsigned long now = millis();
+#if HAS_TANK
+  if (now - lastTankCheckMs >= PUMP_TANK_CHECK_MS) {
+    lastTankCheckMs = now;
+    float d = readDistanceCm();
+    if (d > 0) lastDistanceCm = d;
+  }
+#endif
   if ((long)(now - pumpLeaseEndMs) >= 0) {
     debug("lease expired");
     pumpStop(0);

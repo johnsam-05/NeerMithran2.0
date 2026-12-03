@@ -135,7 +135,12 @@ class Gateway:
         if port:
             wanted[f"serial:{port}"] = SerialTransport(port)
         if settings.get("simulator"):
-            wanted["simulator"] = SimulatorTransport()
+            resume = {}
+            for node_id in SIM_NAMES:
+                reading = self.db.latest_reading(node_id)
+                if reading:
+                    resume[node_id] = reading
+            wanted["simulator"] = SimulatorTransport(resume)
             if self.db.get_zone(SIM_ZONE[0]) is None:
                 self.db.create_zone(*SIM_ZONE)
 

@@ -134,3 +134,10 @@ def test_simulated_field_dries_and_waters():
     before = field.land[0].soil_pct
     field.step()
     assert field.land[0].soil_pct > before
+
+
+def test_simulator_resumes_from_last_readings():
+    sim = SimulatorTransport({"SIM-L1": {"soil_pct": 71.5}, "SIM-W1": {"tank_pct": 22.0}})
+    assert sim.field.land[0].soil_pct == 71.5
+    assert sim.field.land[1].soil_pct == 44.0  # no stored reading: default
+    assert sim.field.tank_pct == 22.0

@@ -6,10 +6,9 @@ About 8–10 minutes. Practise once end to end the day before.
 
 1. Fill the tank, put the soil sensor in a pot of **dry** soil, keep a glass of water nearby.
 2. Plug the receiver (or the node, if LoRa hasn't arrived) into the laptop.
-3. Start the gateway:
+3. Start the gateway from the repository folder:
    ```powershell
-   cd gateway
-   .venv\Scripts\python -m neermithran
+   .\start.ps1
    ```
 4. Open http://localhost:8000 → Settings → Node link → pick the COM port → Apply.
 5. Check: node online, soil and tank values sensible, weather shows "Live forecast".
@@ -36,7 +35,7 @@ About 8–10 minutes. Practise once end to end the day before.
 |---|---|
 | Node offline | Check the COM port in Settings; close Arduino serial monitor; replug USB. |
 | Soil reads 0 % or 100 % | Calibrate on the node page (Set dry in air, Set wet in water). |
-| Pump runs when it should be off | Relay is active-low: set `RELAY_ACTIVE_HIGH 0` in `config.h`, reflash. |
+| Pump runs when it should be off | Flip `RELAY_ACTIVE_HIGH` in `config.h`, reflash. |
 | Tank % wrong | Re-measure tank height (sensor face to bottom) on the node page. |
 | LoRa not working | Fall back to the USB cable (`LINK_LORA 0`) — the dashboard works identically. |
 

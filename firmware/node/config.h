@@ -33,7 +33,7 @@
 
 // Most cheap relay boards switch ON when the input is LOW.
 // If the pump runs when it should be off, flip this value.
-#define RELAY_ACTIVE_HIGH 1
+#define RELAY_ACTIVE_HIGH 0
 
 // ---- Defaults (can be changed from the dashboard via CFG) -------------------
 #define DEFAULT_REPORT_INTERVAL_S 5
