@@ -92,23 +92,33 @@ function MetricChart({ title, metric, series, hours, history, refs }: {
   series: Series[];
   hours: Range;
   history: Record<string, Reading[]>;
-  refs?: { y: number; label: string; position: "insideTopRight" | "insideBottomRight" }[];
+  refs?: { y: number; label: string }[];
 }) {
-  // Merge readings from several nodes onto shared time buckets.
+  // Merge readings from several nodes onto shared time buckets, averaging
+  // every reading that falls in a bucket.
   const rows = useMemo(() => {
     const bucket = BUCKET_S[hours];
-    const map = new Map<number, Record<string, number>>();
+    const sums = new Map<number, Record<string, { sum: number; n: number }>>();
     for (const s of series) {
       for (const r of history[s.node.id] ?? []) {
         const value = r[metric];
         if (value === null) continue;
         const t = Math.round(r.ts / bucket) * bucket;
-        const row = map.get(t) ?? { ts: t };
-        row[s.node.id] = value;
-        map.set(t, row);
+        const cell = sums.get(t) ?? {};
+        const acc = cell[s.node.id] ?? { sum: 0, n: 0 };
+        acc.sum += value;
+        acc.n += 1;
+        cell[s.node.id] = acc;
+        sums.set(t, cell);
       }
     }
-    return [...map.values()].sort((a, b) => a.ts - b.ts);
+    return [...sums.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([ts, cell]) => {
+        const row: Record<string, number> = { ts };
+        for (const [id, acc] of Object.entries(cell)) row[id] = Math.round((acc.sum / acc.n) * 10) / 10;
+        return row;
+      });
   }, [series, history, metric, hours]);
 
   return (
@@ -126,7 +136,7 @@ function MetricChart({ title, metric, series, hours, history, refs }: {
             ))}
           {refs && refs.length > 0 && (
             <span>
-              <i className="dashed" /> start / stop threshold
+              <i className="dashed" /> {refs.map((r) => r.label).join(" · ")}
             </span>
           )}
         </div>
@@ -162,7 +172,6 @@ function MetricChart({ title, metric, series, hours, history, refs }: {
                 y={r.y}
                 stroke="var(--text-2)"
                 strokeDasharray="4 3"
-                label={{ value: r.label, position: r.position, fill: "var(--text-2)", fontSize: 11 }}
               />
             ))}
             <Tooltip
@@ -172,6 +181,7 @@ function MetricChart({ title, metric, series, hours, history, refs }: {
             {series.map((s) => (
               <Line
                 key={s.node.id}
+                type="monotone"
                 dataKey={s.node.id}
                 stroke={s.color}
                 strokeWidth={2}
@@ -215,8 +225,8 @@ export function ZoneHistory({ zone }: { zone: Zone }) {
             history={history}
             series={soilNodes.map((node, i) => ({ node, color: SERIES[i] }))}
             refs={threshold ? [
-              { y: threshold.value, label: `start ${threshold.value.toFixed(0)}%`, position: "insideBottomRight" },
-              { y: threshold.stop_at, label: `stop ${threshold.stop_at.toFixed(0)}%`, position: "insideTopRight" },
+              { y: threshold.value, label: `start ${threshold.value.toFixed(0)}%` },
+              { y: threshold.stop_at, label: `stop ${threshold.stop_at.toFixed(0)}%` },
             ] : []}
           />
         )}

@@ -37,8 +37,8 @@ The pump gets its **own power supply**. Never power it from the Nano.
 `NO` (normally open) means the pump is off whenever the relay is unpowered,
 which is the safe default.
 
-The firmware assumes an active-low relay board (`RELAY_ACTIVE_HIGH 0`),
-which most cheap blue relay modules are. If the pump runs when the dashboard
+The firmware is set for an active-high relay board (`RELAY_ACTIVE_HIGH 1`),
+which is what the demo relay is. Many other relay modules are active-low. If the pump runs when the dashboard
 says OFF, flip `RELAY_ACTIVE_HIGH` in `config.h` and flash again. Test this
 with the pump unplugged first: watch the relay LED and listen for the click.
 

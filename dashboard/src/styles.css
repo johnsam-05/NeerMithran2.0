@@ -265,6 +265,15 @@ select {
   align-items: center;
   gap: 8px;
 }
+/* Zone cards: keep the Auto/Manual switch top-right; long titles wrap their tags instead. */
+.card-head.zone-head {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.card-head.zone-head .title {
+  flex-wrap: wrap;
+  min-width: 0;
+}
 
 .grid {
   display: grid;
@@ -534,7 +543,7 @@ select {
   height: 12px;
   border-radius: 99px;
   background: var(--surface-2);
-  margin: 26px 0 30px;
+  margin: 14px 0 8px;
 }
 .gauge .band {
   position: absolute;
@@ -553,18 +562,20 @@ select {
   background: var(--water);
   transition: width 0.6s ease;
 }
-.gauge .mark {
-  position: absolute;
-  font-size: 0.7rem;
-  color: var(--text-2);
-  transform: translateX(-50%);
-  white-space: nowrap;
+.gauge-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
 }
-.gauge .mark.top {
-  bottom: 16px;
-}
-.gauge .mark.bottom {
-  top: 16px;
+.gauge-caption .band-key {
+  width: 14px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--brand-soft);
+  border-left: 2px solid var(--brand);
+  border-right: 2px solid var(--brand);
+  flex: none;
 }
 
 .zone-stats {

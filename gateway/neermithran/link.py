@@ -56,6 +56,8 @@ class SerialTransport:
         self._stop = threading.Event()
         self._write_lock = threading.Lock()
         self.connected = False
+        # Set by LinkManager; called from the reader thread when the port drops.
+        self.on_disconnect: Callable[[], None] | None = None
         self.last_error: str | None = None
         self.lines_in = 0
         self.lines_out = 0
@@ -95,9 +97,12 @@ class SerialTransport:
                 self.last_error = str(exc)
             finally:
                 self._serial = None
-                if self.connected:
-                    log.info("serial disconnected from %s", self.port)
+                was_connected = self.connected
                 self.connected = False
+                if was_connected:
+                    log.info("serial disconnected from %s", self.port)
+                    if self.on_disconnect:
+                        self.on_disconnect()
             self._stop.wait(2.0)
 
     def stop(self) -> None:
@@ -142,8 +147,13 @@ class LinkManager:
     ACK_TIMEOUT_S = 1.5
     RETRIES = 3
 
-    def __init__(self, on_frame: Callable[[Frame, "Transport"], Awaitable[None] | None]) -> None:
+    def __init__(
+        self,
+        on_frame: Callable[[Frame, "Transport"], Awaitable[None] | None],
+        on_link_down: Callable[[str, list[str]], None] | None = None,
+    ) -> None:
         self.on_frame = on_frame
+        self.on_link_down = on_link_down
         self.transports: dict[str, Transport] = {}
         self.routes: dict[str, str] = {}
         self.seq = SeqCounter(int(time.time()) & 0xFFFF)
@@ -157,7 +167,17 @@ class LinkManager:
     def attach(self, transport: Transport) -> None:
         self._loop = self._loop or asyncio.get_running_loop()
         self.transports[transport.name] = transport
+        if hasattr(transport, "on_disconnect"):
+            loop = self._loop
+            name = transport.name
+            transport.on_disconnect = lambda: loop.call_soon_threadsafe(self._transport_down, name)
         transport.start(self._loop, self._handle_line)
+
+    def _transport_down(self, name: str) -> None:
+        """A transport lost its device: every node heard on it is unreachable."""
+        nodes = [node for node, via in self.routes.items() if via == name]
+        if self.on_link_down:
+            self.on_link_down(name, nodes)
 
     def detach(self, name: str) -> None:
         transport = self.transports.pop(name, None)

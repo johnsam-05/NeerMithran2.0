@@ -19,6 +19,7 @@ from .db import Database
 from .link import CommandRejected, LinkManager, SerialTransport, Transport
 from .protocol import Frame
 from .simulator import SimulatorTransport
+from .smoothing import MedianFilter
 from .threshold import CROPS, base_for, compute_threshold
 from .weather import WeatherService
 
@@ -75,11 +76,12 @@ class Gateway:
         self.config = config
         self.db = db or Database(config.db_path)
         self.hub = Hub()
-        self.link = LinkManager(self.on_frame)
+        self.link = LinkManager(self.on_frame, self.on_link_down)
         self.weather = WeatherService(self.db, self.location)
         self.zones: dict[str, ZoneRuntime] = {}
         self.online: dict[str, bool] = {}
         self.last_faults: dict[str, int] = {}
+        self.smooth = MedianFilter()
         self.started_at = time.time()
         self._tasks: list[asyncio.Task] = []
 
@@ -236,12 +238,16 @@ class Gateway:
         self.hub.publish("node_deleted", {"id": node_id})
 
     def calibrate_soil(self, node_id: str, point: str) -> dict | None:
-        latest = self.db.latest_reading(node_id)
-        if not latest or latest.get("soil_raw") is None:
+        raw = self.smooth.current(f"{node_id}:soil")
+        if raw is None:
+            latest = self.db.latest_reading(node_id)
+            raw = latest.get("soil_raw") if latest else None
+        if raw is None:
             raise ValueError("No soil reading yet from this node")
+        raw = round(raw)
         field_name = "soil_dry_raw" if point == "dry" else "soil_wet_raw"
-        self.db.update_node(node_id, **{field_name: latest["soil_raw"]})
-        self.event("info", "node", f"Soil sensor on {node_id}: {point} point set to {latest['soil_raw']}", node_id)
+        self.db.update_node(node_id, **{field_name: raw})
+        self.event("info", "node", f"Soil sensor on {node_id}: {point} point set to {raw}", node_id)
         self.publish_node(node_id)
         node = self.db.get_node(node_id)
         return self.node_view(node) if node else None
@@ -324,17 +330,21 @@ class Gateway:
         assert node is not None
         soil_raw = frame.get_int("SR")
         distance = frame.get_float("D")
+        # Raw values are stored as received; percentages come from a short
+        # running median so sensor noise doesn't reach the charts or the pump.
+        soil_smooth = self.smooth.add(f"{frame.node}:soil", soil_raw)
+        distance_smooth = self.smooth.add(f"{frame.node}:distance", distance)
         pump = frame.get_int("P")
         faults = frame.get_int("F") or 0
         reading = {
             "node_id": frame.node,
             "ts": now,
             "soil_raw": soil_raw,
-            "soil_pct": soil_percent(soil_raw, node["soil_dry_raw"], node["soil_wet_raw"]),
+            "soil_pct": soil_percent(soil_smooth, node["soil_dry_raw"], node["soil_wet_raw"]),
             "temperature": frame.get_float("T"),
             "humidity": frame.get_float("H"),
             "distance_cm": distance,
-            "tank_pct": tank_percent(distance, node["tank_height_cm"], node["tank_offset_cm"]),
+            "tank_pct": tank_percent(distance_smooth, node["tank_height_cm"], node["tank_offset_cm"]),
             "pump": pump,
             "faults": faults,
         }
@@ -577,6 +587,19 @@ class Gateway:
             await asyncio.sleep(delay)
 
     # ---- liveness ------------------------------------------------------------------------
+    def on_link_down(self, link_name: str, node_ids: list[str]) -> None:
+        """The USB/LoRa link was unplugged: its nodes are offline right away."""
+        for node_id in node_ids:
+            if not self.online.get(node_id):
+                continue
+            self.online[node_id] = False
+            node = self.db.get_node(node_id)
+            if node:
+                level = "warning" if node["registered"] else "info"
+                self.event(level, "node", f"Node {node['name']} went offline (link {link_name.split(':')[-1]} disconnected)", node_id, node["zone_id"])
+            self.publish_node(node_id)
+        self.publish_status()
+
     async def _liveness_loop(self) -> None:
         while True:
             await asyncio.sleep(5)

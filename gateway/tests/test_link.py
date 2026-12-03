@@ -141,3 +141,21 @@ def test_simulator_resumes_from_last_readings():
     assert sim.field.land[0].soil_pct == 71.5
     assert sim.field.land[1].soil_pct == 44.0  # no stored reading: default
     assert sim.field.tank_pct == 22.0
+
+
+def test_unplugged_link_reports_its_nodes():
+    down = []
+
+    class UnpluggableTransport(FakeTransport):
+        on_disconnect = None
+
+    async def scenario():
+        link = LinkManager(lambda frame, t: None, lambda name, nodes: down.append((name, nodes)))
+        fake = UnpluggableTransport()
+        link.attach(fake)
+        fake.on_line(fake, protocol.encode(Frame("TEL", "N01", 1, {"SR": "600"})))
+        fake.on_disconnect()  # called from the reader thread in real life
+        await asyncio.sleep(0)
+
+    run(scenario())
+    assert down == [("fake", ["N01"])]
