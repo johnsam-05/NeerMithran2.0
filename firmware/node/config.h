@@ -31,9 +31,9 @@
 #define ECHO_PIN 10
 #define RELAY_PIN 8
 
-// Most cheap relay boards switch ON when the input is LOW.
+// 1 = relay switches ON when the input is HIGH (the demo relay board).
 // If the pump runs when it should be off, flip this value.
-#define RELAY_ACTIVE_HIGH 0
+#define RELAY_ACTIVE_HIGH 1
 
 // ---- Defaults (can be changed from the dashboard via CFG) -------------------
 #define DEFAULT_REPORT_INTERVAL_S 5
