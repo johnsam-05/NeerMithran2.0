@@ -75,7 +75,7 @@ class Gateway:
         self.config = config
         self.db = db or Database(config.db_path)
         self.hub = Hub()
-        self.link = LinkManager(self.on_frame)
+        self.link = LinkManager(self.on_frame, self.on_link_down)
         self.weather = WeatherService(self.db, self.location)
         self.zones: dict[str, ZoneRuntime] = {}
         self.online: dict[str, bool] = {}
@@ -577,6 +577,19 @@ class Gateway:
             await asyncio.sleep(delay)
 
     # ---- liveness ------------------------------------------------------------------------
+    def on_link_down(self, link_name: str, node_ids: list[str]) -> None:
+        """The USB/LoRa link was unplugged: its nodes are offline right away."""
+        for node_id in node_ids:
+            if not self.online.get(node_id):
+                continue
+            self.online[node_id] = False
+            node = self.db.get_node(node_id)
+            if node:
+                level = "warning" if node["registered"] else "info"
+                self.event(level, "node", f"Node {node['name']} went offline (link {link_name.split(':')[-1]} disconnected)", node_id, node["zone_id"])
+            self.publish_node(node_id)
+        self.publish_status()
+
     async def _liveness_loop(self) -> None:
         while True:
             await asyncio.sleep(5)
