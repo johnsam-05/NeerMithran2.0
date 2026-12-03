@@ -74,3 +74,16 @@ def test_static_without_any_forecast():
     snap = service.snapshot(now=time.time())
     assert snap["source"] == "static"
     assert snap["tomorrow"] is None
+
+
+def test_local_prediction_when_no_forecast():
+    db = Database(":memory:")
+    loc = {"name": "Farm", "latitude": 8.7, "longitude": 77.7}
+    prediction = {"date": "2026-12-05", "et0": 3.5, "rain_mm": 10.0, "rain_prob": 60, "condition": "Local prediction"}
+    service = WeatherService(db, lambda: loc, lambda now: prediction)
+    snap = service.snapshot()
+    assert snap["source"] == "predicted"
+    assert snap["tomorrow"] == prediction
+
+    service.predictor = lambda now: None
+    assert service.snapshot()["source"] == "static"
