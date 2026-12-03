@@ -8,13 +8,51 @@ irrigation threshold from **tomorrow's weather forecast** instead of using a
 fixed cut-off, controls the pumps, and serves a local dashboard that keeps
 working without internet.
 
-> Status: early development. See [docs/roadmap.md](docs/roadmap.md).
+- [Architecture](docs/architecture.md)
+- [Link protocol](docs/protocol.md)
+- [Wiring](docs/wiring.md)
+- [Review demo script](docs/review-demo.md)
+- [Roadmap](docs/roadmap.md)
 
 ## Repository layout
 
 | Path | What it is |
 |---|---|
-| `firmware/` | Arduino sketches for field nodes and the LoRa receiver |
-| `gateway/` | Python gateway: radio link, storage, weather, decision engine, API |
+| `firmware/` | Arduino sketches: field node and LoRa receiver |
+| `gateway/` | Python gateway: link, storage, weather, decision engine, API |
 | `dashboard/` | React web dashboard served by the gateway |
-| `docs/` | Architecture, protocol, wiring and demo notes |
+| `docs/` | Architecture, protocol, wiring, demo notes |
+
+## Quick start (Windows)
+
+Requirements: Python 3.11+, Node.js 20+, arduino-cli.
+
+```powershell
+cd gateway
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+cd ..\dashboard
+npm install
+npm run build
+cd ..\gateway
+.venv\Scripts\python -m neermithran
+```
+
+Open http://localhost:8000. The simulated field starts automatically, so the
+dashboard works before any hardware is connected.
+
+To connect the real node, flash it ([firmware/README.md](firmware/README.md)),
+then pick its COM port in **Settings → Node link**.
+
+## Tests
+
+```powershell
+cd gateway
+.venv\Scripts\python -m pytest
+```
+
+## Branching
+
+- `main`: stable, demo-ready versions (tagged)
+- `develop`: integration branch
+- `feature/*`, `fix/*`, `docs/*`: short-lived branches merged into `develop`

@@ -1,0 +1,246 @@
+"""Transports that carry NMP frames, and reliable command delivery.
+
+A transport only moves text lines. Today the real node is on a USB cable;
+when the LoRa modules arrive, the receiver Nano is on a USB cable too, so the
+same SerialTransport handles both.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import threading
+import time
+from dataclasses import dataclass
+from typing import Awaitable, Callable, Protocol
+
+import serial
+from serial.tools import list_ports
+
+from . import protocol
+from .protocol import Frame, ProtocolError, SeqCounter
+
+log = logging.getLogger(__name__)
+
+LineHandler = Callable[["Transport", str], None]
+
+
+class Transport(Protocol):
+    name: str
+
+    def start(self, loop: asyncio.AbstractEventLoop, on_line: LineHandler) -> None: ...
+    def stop(self) -> None: ...
+    def send(self, line: str) -> None: ...
+    def status(self) -> dict: ...
+
+
+def available_ports() -> list[dict]:
+    return [
+        {"device": p.device, "description": p.description or "", "hwid": p.hwid or ""}
+        for p in list_ports.comports()
+    ]
+
+
+class SerialTransport:
+    """Reads lines from a serial port on a background thread.
+
+    Reconnects automatically if the cable is unplugged.
+    """
+
+    def __init__(self, port: str, baud: int = 9600) -> None:
+        self.name = f"serial:{port}"
+        self.port = port
+        self.baud = baud
+        self._serial: serial.Serial | None = None
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._write_lock = threading.Lock()
+        self.connected = False
+        self.last_error: str | None = None
+        self.lines_in = 0
+        self.lines_out = 0
+
+    def start(self, loop: asyncio.AbstractEventLoop, on_line: LineHandler) -> None:
+        def deliver(line: str) -> None:
+            loop.call_soon_threadsafe(on_line, self, line)
+
+        self._thread = threading.Thread(target=self._run, args=(deliver,), daemon=True)
+        self._thread.start()
+
+    def _run(self, deliver: Callable[[str], None]) -> None:
+        while not self._stop.is_set():
+            try:
+                with serial.Serial(self.port, self.baud, timeout=0.5) as ser:
+                    self._serial = ser
+                    self.connected = True
+                    self.last_error = None
+                    log.info("serial connected on %s", self.port)
+                    buffer = b""
+                    while not self._stop.is_set():
+                        chunk = ser.read(256)
+                        if not chunk:
+                            continue
+                        buffer += chunk
+                        while b"\n" in buffer:
+                            raw, buffer = buffer.split(b"\n", 1)
+                            line = raw.decode("ascii", errors="replace").strip()
+                            if line:
+                                self.lines_in += 1
+                                deliver(line)
+                        if len(buffer) > 512:
+                            buffer = b""
+            except (serial.SerialException, OSError) as exc:
+                if self.last_error != str(exc):
+                    log.warning("serial %s: %s", self.port, exc)
+                self.last_error = str(exc)
+            finally:
+                self._serial = None
+                if self.connected:
+                    log.info("serial disconnected from %s", self.port)
+                self.connected = False
+            self._stop.wait(2.0)
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=3)
+
+    def send(self, line: str) -> None:
+        ser = self._serial
+        if ser is None:
+            raise ConnectionError(f"{self.port} is not connected")
+        with self._write_lock:
+            ser.write(line.encode("ascii"))
+            ser.flush()
+        self.lines_out += 1
+
+    def status(self) -> dict:
+        return {
+            "name": self.name,
+            "kind": "serial",
+            "port": self.port,
+            "connected": self.connected,
+            "last_error": self.last_error,
+            "lines_in": self.lines_in,
+            "lines_out": self.lines_out,
+        }
+
+
+@dataclass
+class _Pending:
+    node: str
+    future: asyncio.Future
+
+
+class LinkManager:
+    """Routes frames between transports and the gateway.
+
+    Remembers which transport each node was last heard on, and delivers
+    CMD/CFG frames reliably (ACK, timeout, retries).
+    """
+
+    ACK_TIMEOUT_S = 1.5
+    RETRIES = 3
+
+    def __init__(self, on_frame: Callable[[Frame, "Transport"], Awaitable[None] | None]) -> None:
+        self.on_frame = on_frame
+        self.transports: dict[str, Transport] = {}
+        self.routes: dict[str, str] = {}
+        self.seq = SeqCounter(int(time.time()) & 0xFFFF)
+        self._pending: dict[int, _Pending] = {}
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self.frames_in = 0
+        self.frames_bad = 0
+        self.log_lines: list[str] = []
+
+    # ---- transports -------------------------------------------------------
+    def attach(self, transport: Transport) -> None:
+        self._loop = self._loop or asyncio.get_running_loop()
+        self.transports[transport.name] = transport
+        transport.start(self._loop, self._handle_line)
+
+    def detach(self, name: str) -> None:
+        transport = self.transports.pop(name, None)
+        if transport:
+            transport.stop()
+        self.routes = {n: t for n, t in self.routes.items() if t != name}
+
+    def stop(self) -> None:
+        for name in list(self.transports):
+            self.detach(name)
+
+    def status(self) -> list[dict]:
+        return [t.status() for t in self.transports.values()]
+
+    # ---- inbound ------------------------------------------------------------
+    def _handle_line(self, transport: Transport, line: str) -> None:
+        if not line.lstrip().startswith("$"):
+            self.log_lines = (self.log_lines + [f"{transport.name}: {line}"])[-50:]
+            return
+        try:
+            frame = protocol.decode(line)
+        except ProtocolError as exc:
+            self.frames_bad += 1
+            log.debug("dropped frame from %s: %s (%r)", transport.name, exc, line)
+            return
+        self.frames_in += 1
+        self.routes[frame.node] = transport.name
+
+        if frame.type == protocol.ACK:
+            ref = frame.get_int("REF")
+            pending = self._pending.get(ref) if ref is not None else None
+            if pending and pending.node == frame.node and not pending.future.done():
+                pending.future.set_result(frame)
+            return
+
+        result = self.on_frame(frame, transport)
+        if asyncio.iscoroutine(result):
+            asyncio.ensure_future(result)
+
+    # ---- outbound -----------------------------------------------------------
+    def _transport_for(self, node: str) -> Transport:
+        name = self.routes.get(node)
+        transport = self.transports.get(name) if name else None
+        if transport is None:
+            raise ConnectionError(f"no route to node {node}")
+        return transport
+
+    def send(self, node: str, ftype: str, fields: dict | None = None) -> int:
+        """Fire-and-forget frame. Returns the sequence number used."""
+        seq = self.seq.next()
+        line = protocol.encode(Frame(ftype, node, seq, {k: str(v) for k, v in (fields or {}).items()}))
+        self._transport_for(node).send(line)
+        return seq
+
+    async def request(self, node: str, ftype: str, fields: dict) -> Frame:
+        """Send a CMD/CFG and wait for its ACK, retrying the same seq.
+
+        Raises TimeoutError if the node never answers, or CommandRejected if
+        it answers OK=0.
+        """
+        loop = asyncio.get_running_loop()
+        seq = self.seq.next()
+        line = protocol.encode(Frame(ftype, node, seq, {k: str(v) for k, v in fields.items()}))
+        future: asyncio.Future = loop.create_future()
+        self._pending[seq] = _Pending(node, future)
+        try:
+            for attempt in range(1, self.RETRIES + 1):
+                self._transport_for(node).send(line)
+                try:
+                    ack = await asyncio.wait_for(asyncio.shield(future), self.ACK_TIMEOUT_S)
+                except asyncio.TimeoutError:
+                    log.info("no ACK from %s for seq %d (attempt %d)", node, seq, attempt)
+                    continue
+                if ack.fields.get("OK") != "1":
+                    raise CommandRejected(node, ack.fields.get("ERR", "?"))
+                return ack
+            raise TimeoutError(f"{node} did not acknowledge {ftype}")
+        finally:
+            self._pending.pop(seq, None)
+
+
+class CommandRejected(Exception):
+    def __init__(self, node: str, reason: str) -> None:
+        super().__init__(f"{node} rejected command: {reason}")
+        self.node = node
+        self.reason = reason
