@@ -29,6 +29,7 @@ class ZoneInputs:
     manual_until: float = 0.0
     run_started: float | None = None
     cooldown_until: float = 0.0
+    has_nodes: bool = True
 
 
 @dataclass
@@ -43,6 +44,9 @@ class Decision:
 
 
 def decide(z: ZoneInputs) -> Decision:
+    if not z.has_nodes:
+        return Decision(None, "No registered nodes in this zone yet")
+
     if not z.pump_available:
         return Decision(None, "No pump node online in this zone", "warning")
 

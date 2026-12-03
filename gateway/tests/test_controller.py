@@ -52,6 +52,7 @@ def test_long_run_triggers_cooldown():
 
 
 def test_missing_data():
+    assert decide(replace(BASE, has_nodes=False)).level == "info"
     assert decide(replace(BASE, pump_available=False)).want_on is None
     assert decide(replace(BASE, soil_pct=None)).want_on is False
 
