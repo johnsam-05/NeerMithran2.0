@@ -175,8 +175,10 @@ class Insights:
         history = self.history()
         if len(history) < 60:
             return None
+        # Whole calendar months: the `months` months up to the latest stored day.
         end = date.fromisoformat(history[-1]["date"])
-        start = (end - timedelta(days=int(months * 30.44))).isoformat()
-        days = [d for d in history if d["date"] > start]
+        month_index = end.year * 12 + end.month - 1 - (months - 1)
+        start = date(month_index // 12, month_index % 12 + 1, 1).isoformat()
+        days = [d for d in history if d["date"] >= start]
         model = backtest.FieldModel(area_m2=area_acres * backtest.ACRE_M2)
         return backtest.compare(days, base, model, need_from=history)

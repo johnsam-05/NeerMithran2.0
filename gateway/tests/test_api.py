@@ -5,7 +5,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from neermithran import simulator
+from neermithran import insights, simulator
 from neermithran.api import create_app
 from neermithran.config import Config
 from neermithran.service import Gateway
@@ -22,6 +22,11 @@ def client(tmp_path, monkeypatch):
         return False
 
     monkeypatch.setattr(WeatherService, "refresh", offline_refresh)
+
+    async def no_archive(*args, **kwargs):
+        raise OSError("offline (test)")
+
+    monkeypatch.setattr(insights, "fetch_history", no_archive)
     config = Config(
         host="127.0.0.1",
         port=0,
@@ -33,6 +38,7 @@ def client(tmp_path, monkeypatch):
     gateway = Gateway(config)
     gateway.db.set_setting("link", {"serial_port": "", "simulator": True})
     with TestClient(create_app(gateway)) as test_client:
+        test_client.gateway = gateway
         yield test_client
 
 
@@ -115,3 +121,23 @@ def test_readings_csv_export(client):
     assert lines[0].startswith("time,soil_raw,soil_pct")
     assert len(lines) >= 2
     assert client.get("/api/nodes/NOPE/readings.csv").status_code == 404
+
+
+def test_water_report_needs_history_then_works(client):
+    assert client.get("/api/insights/water?zone=Z1").status_code == 409
+    resp = client.post("/api/insights/update")
+    assert resp.status_code == 503  # no internet, nothing stored
+
+    from tests.test_backtest import weather
+
+    loc = client.gateway.location()
+    client.gateway.db.save_history(loc["latitude"], loc["longitude"], weather(400, rain_every=5, rain_mm=12.0))
+    report = client.get("/api/insights/water?zone=Z1&months=6&acres=2").json()
+    assert report["zone"]["id"] == "Z1"
+    assert set(report["strategies"]) == {"timer", "fixed", "dynamic"}
+    assert report["period"]["start"].endswith("-01")
+    assert report["model"]["area_m2"] == pytest.approx(2 * 4046.86)
+
+    status = client.get("/api/insights/status").json()
+    assert status["history"]["days"] == 400
+    assert status["model"] is None  # needs two years
