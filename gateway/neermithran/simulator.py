@@ -159,8 +159,17 @@ class SimulatedField:
 class SimulatorTransport:
     name = "simulator"
 
-    def __init__(self) -> None:
+    def __init__(self, resume: dict[str, dict] | None = None) -> None:
+        """``resume`` maps node id -> last stored reading, so a restart
+        continues from where the simulated field was instead of jumping."""
         self.field = SimulatedField()
+        for node in self.field.land:
+            soil = (resume or {}).get(node.node_id, {}).get("soil_pct")
+            if soil is not None:
+                node.soil_pct = float(soil)
+        tank = (resume or {}).get(self.field.water.node_id, {}).get("tank_pct")
+        if tank is not None:
+            self.field.tank_pct = float(tank)
         self._task: asyncio.Task | None = None
         self._on_line = None
         self.running = False
