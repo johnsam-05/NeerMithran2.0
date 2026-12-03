@@ -35,7 +35,7 @@ About 8–10 minutes. Practise once end to end the day before.
 |---|---|
 | Node offline | Check the COM port in Settings; close Arduino serial monitor; replug USB. |
 | Soil reads 0 % or 100 % | Calibrate on the node page (Set dry in air, Set wet in water). |
-| Pump runs when it should be off | Relay is active-low: set `RELAY_ACTIVE_HIGH 0` in `config.h`, reflash. |
+| Pump runs when it should be off | Flip `RELAY_ACTIVE_HIGH` in `config.h`, reflash. |
 | Tank % wrong | Re-measure tank height (sensor face to bottom) on the node page. |
 | LoRa not working | Fall back to the USB cable (`LINK_LORA 0`) — the dashboard works identically. |
 
