@@ -1,8 +1,9 @@
-import { Activity as ActivityIcon, Cpu, LayoutDashboard, MapPin, Settings as SettingsIcon } from "lucide-react";
+import { Activity as ActivityIcon, Cpu, Droplets, LayoutDashboard, MapPin, Settings as SettingsIcon } from "lucide-react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { Chip, Notice } from "./components/ui";
 import { SOURCE_LABEL } from "./format";
 import { Activity } from "./pages/Activity";
+import { Insights } from "./pages/Insights";
 import { Nodes } from "./pages/Nodes";
 import { Overview } from "./pages/Overview";
 import { Settings } from "./pages/Settings";
@@ -13,6 +14,7 @@ const TITLES: Record<string, string> = {
   "/nodes": "Nodes",
   "/settings": "Settings",
   "/activity": "Activity",
+  "/insights": "Water & forecast insights",
 };
 
 function StatusChips() {
@@ -60,6 +62,9 @@ export function App() {
           <NavLink to="/nodes">
             <Cpu size={17} /> Nodes {pending > 0 && <span className="count">{pending}</span>}
           </NavLink>
+          <NavLink to="/insights">
+            <Droplets size={17} /> Insights
+          </NavLink>
           <NavLink to="/activity">
             <ActivityIcon size={17} /> Activity
           </NavLink>
@@ -97,6 +102,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<Overview />} />
             <Route path="/nodes" element={<Nodes />} />
+            <Route path="/insights" element={<Insights />} />
             <Route path="/activity" element={<Activity />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Overview />} />

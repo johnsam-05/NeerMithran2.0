@@ -1,7 +1,7 @@
 // Types and HTTP helpers for the gateway API.
 
 export type Level = "info" | "warning" | "critical";
-export type WeatherSource = "live" | "cached" | "static";
+export type WeatherSource = "live" | "cached" | "predicted" | "static";
 
 export interface Reading {
   id: number;
@@ -110,7 +110,60 @@ export interface Weather {
   current: { temperature: number; humidity: number; wind: number; condition: string } | null;
   today: Day | null;
   tomorrow: Day | null;
+  prediction: (Day & { method: string }) | null;
   days: Day[];
+}
+
+export interface StrategyResult {
+  water_mm: number;
+  water_litres: number;
+  pump_hours: number;
+  irrigations: number;
+  stress_hours: number;
+  drained_mm: number;
+}
+
+export interface Saving {
+  water_mm: number;
+  water_litres: number;
+  water_pct: number;
+  pump_hours: number;
+  stress_hours: number;
+}
+
+export type Strategy = "timer" | "fixed" | "dynamic";
+
+export interface WaterReport {
+  zone: { id: string; name: string; crop: string };
+  period: { start: string; end: string; days: number };
+  base: number;
+  model: { mm_per_pct: number; pump_mm_per_hour: number; stress_below_pct: number; area_m2: number };
+  strategies: Record<Strategy, StrategyResult>;
+  saved_vs_fixed: Saving;
+  saved_vs_timer: Saving;
+  monthly: { month: string; rain_mm: number; timer_mm: number; fixed_mm: number; dynamic_mm: number }[];
+}
+
+export interface ModelMetrics {
+  test_days: number;
+  et0_mae: number;
+  et0_mae_seasonal: number;
+  rain_accuracy: number;
+  rain_accuracy_seasonal: number;
+}
+
+export interface InsightsStatus {
+  history: { first: string | null; last: string | null; days: number };
+  downloading: boolean;
+  training: boolean;
+  last_error: string | null;
+  model: null | {
+    trained_at: number;
+    samples: number;
+    history_start: string;
+    history_end: string;
+    metrics: ModelMetrics;
+  };
 }
 
 export interface Transport {
@@ -204,4 +257,8 @@ export const api = {
   setLink: (link: LinkSettings) => request<LinkSettings>("PUT", "/api/settings/link", link),
   serialPorts: () => request<{ device: string; description: string }[]>("GET", "/api/serial-ports"),
   events: (limit = 200) => request<GatewayEvent[]>("GET", `/api/events?limit=${limit}`),
+  insightsStatus: () => request<InsightsStatus>("GET", "/api/insights/status"),
+  updateInsights: () => request<InsightsStatus>("POST", "/api/insights/update"),
+  waterReport: (zone: string, months: number, acres: number) =>
+    request<WaterReport>("GET", `/api/insights/water?zone=${encodeURIComponent(zone)}&months=${months}&acres=${acres}`),
 };
