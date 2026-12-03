@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import re
@@ -17,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from .link import available_ports
 from .service import Gateway
-from .threshold import CROPS
+from .threshold import CROPS, base_for
 from .weather import geocode
 
 
@@ -205,6 +206,32 @@ def create_app(gateway: Gateway) -> FastAPI:
     @app.post("/api/weather/refresh")
     async def refresh_weather():
         return await gateway.refresh_weather()
+
+    # ---- insights: weather history, offline model, water savings ---------------
+    @app.get("/api/insights/status")
+    async def insights_status():
+        return gateway.insights.status()
+
+    @app.post("/api/insights/update")
+    async def insights_update():
+        await gateway.insights.update(force=True)
+        status = gateway.insights.status()
+        if status["history"]["days"] == 0 and status["last_error"]:
+            raise HTTPException(503, "Downloading weather history needs internet.")
+        return status
+
+    @app.get("/api/insights/water")
+    async def water_report(
+        zone: str = Query("Z1", max_length=8),
+        months: int = Query(12, ge=1, le=72),
+        acres: float = Query(1.0, gt=0, le=1000),
+    ):
+        z = gateway.db.get_zone(zone) or not_found("zone")
+        base = base_for(z["crop"], z["base_override"])
+        report = await asyncio.to_thread(gateway.insights.water_report, base, months, acres)
+        if report is None:
+            raise HTTPException(409, "No weather history yet. Connect to the internet once to download it.")
+        return {**report, "zone": {"id": z["id"], "name": z["name"], "crop": z["crop"]}}
 
     @app.get("/api/geocode")
     async def search_place(q: str = Query(min_length=2, max_length=80)):

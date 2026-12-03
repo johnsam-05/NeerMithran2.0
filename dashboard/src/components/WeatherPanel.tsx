@@ -43,6 +43,12 @@ export function WeatherPanel() {
           for tomorrow's weather.
         </Notice>
       )}
+      {weather.source === "predicted" && (
+        <Notice tone="warning">
+          <strong>Offline.</strong> No saved forecast covers tomorrow, so the gateway is predicting it locally
+          {weather.prediction?.method === "local sensors" ? " from the field sensors" : " from seasonal averages"}.
+        </Notice>
+      )}
       {weather.source === "static" && (
         <Notice tone="warning">
           <strong>No forecast available.</strong> Each zone uses its crop's base threshold until the internet is

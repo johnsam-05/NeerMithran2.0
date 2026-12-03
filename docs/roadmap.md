@@ -18,8 +18,8 @@
 - [ ] Signal strength (RSSI) per node on the dashboard
 
 ## Phase 3 — Fully offline intelligence
-- [ ] ML model trained on historical weather (Open-Meteo archive) + local sensors
+- [x] ML model trained on historical weather (Open-Meteo archive) + local sensors
+- [x] Water-saved report: timer vs fixed vs dynamic threshold
 - [ ] BMP280 pressure sensor for local rain prediction
 - [ ] DS3231 RTC for correct time without internet
 - [ ] GSM (SMS) alerts without internet
-- [ ] Water-saved report: dynamic vs fixed threshold
