@@ -212,7 +212,30 @@ export interface Overview {
   crops: Crops;
 }
 
-export class ApiError extends Error {}
+export type Role = "admin" | "user";
+export type Mode = "simple" | "advanced";
+
+export interface User {
+  username: string;
+  display_name: string;
+  role: Role;
+  prefs: { mode: Mode };
+  created_at: number;
+}
+
+export interface AuthStatus {
+  setup_needed: boolean;
+  user: User | null;
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status = 0) {
+    super(message);
+  }
+}
+
+/** Fired when the gateway says the session is gone, so the app can show the login screen. */
+export const UNAUTHORIZED_EVENT = "nm:unauthorized";
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -229,7 +252,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     } catch {
       /* not JSON */
     }
-    throw new ApiError(message);
+    if (res.status === 401 && !path.startsWith("/api/auth/")) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    throw new ApiError(message, res.status);
   }
   if (res.status === 204 || res.status === 202) return undefined as T;
   return res.json() as Promise<T>;
@@ -257,6 +281,22 @@ export const api = {
   setLink: (link: LinkSettings) => request<LinkSettings>("PUT", "/api/settings/link", link),
   serialPorts: () => request<{ device: string; description: string }[]>("GET", "/api/serial-ports"),
   events: (limit = 200) => request<GatewayEvent[]>("GET", `/api/events?limit=${limit}`),
+  authStatus: () => request<AuthStatus>("GET", "/api/auth/status"),
+  login: (username: string, password: string) => request<User>("POST", "/api/auth/login", { username, password }),
+  setup: (body: { username: string; password: string; display_name: string }) =>
+    request<User>("POST", "/api/auth/setup", body),
+  logout: () => request<void>("POST", "/api/auth/logout"),
+  changePassword: (current: string, next: string) =>
+    request<void>("PUT", "/api/auth/password", { current, new: next }),
+  setPrefs: (prefs: Partial<User["prefs"]>) => request<User>("PUT", "/api/auth/prefs", prefs),
+  users: () => request<User[]>("GET", "/api/users"),
+  createUser: (body: { username: string; password: string; display_name: string; role: Role }) =>
+    request<User>("POST", "/api/users", body),
+  deleteUser: (username: string) => request<void>("DELETE", `/api/users/${encodeURIComponent(username)}`),
+  resetPassword: (username: string, password: string) =>
+    request<void>("PUT", `/api/users/${encodeURIComponent(username)}/password`, { password }),
+  setRole: (username: string, role: Role) =>
+    request<User>("PUT", `/api/users/${encodeURIComponent(username)}/role`, { role }),
   insightsStatus: () => request<InsightsStatus>("GET", "/api/insights/status"),
   updateInsights: () => request<InsightsStatus>("POST", "/api/insights/update"),
   waterReport: (zone: string, months: number, acres: number) =>

@@ -2,7 +2,9 @@ import { Cable, Layers, MapPin, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, type Location, type Zone } from "../api";
 import { Notice } from "../components/ui";
+import { useAuth } from "../auth";
 import { useStore } from "../store";
+import { AccountSettings, MyAccount } from "./Accounts";
 
 type Msg = { tone: "info" | "critical"; text: string } | null;
 
@@ -313,13 +315,26 @@ function ZoneSettings() {
 }
 
 export function Settings() {
+  const { isAdmin } = useAuth();
+  if (!isAdmin) {
+    return (
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", alignItems: "start" }}>
+        <MyAccount />
+        <Notice tone="info">Farm settings, nodes and accounts can only be changed by an admin.</Notice>
+      </div>
+    );
+  }
   return (
     <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", alignItems: "start" }}>
       <div className="stack">
         <LocationSettings />
         <LinkSettings />
+        <MyAccount />
       </div>
-      <ZoneSettings />
+      <div className="stack">
+        <ZoneSettings />
+        <AccountSettings />
+      </div>
     </div>
   );
 }

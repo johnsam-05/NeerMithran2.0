@@ -11,11 +11,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .auth import ROLES, SESSION_COOKIE, SESSION_DAYS, AuthError, User, required_role
 from .link import available_ports
 from .service import Gateway
 from .threshold import CROPS, base_for
@@ -68,6 +69,35 @@ class LinkUpdate(BaseModel):
     simulator: bool = True
 
 
+class Login(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class NewUser(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=200)
+    display_name: str = Field("", max_length=40)
+    role: str = "user"
+
+
+class PasswordChange(BaseModel):
+    current: str = Field(min_length=1, max_length=200)
+    new: str = Field(min_length=1, max_length=200)
+
+
+class PasswordReset(BaseModel):
+    password: str = Field(min_length=1, max_length=200)
+
+
+class RoleChange(BaseModel):
+    role: str
+
+
+class Prefs(BaseModel):
+    mode: str | None = Field(None, pattern="^(simple|advanced)$")
+
+
 def create_app(gateway: Gateway) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -79,6 +109,126 @@ def create_app(gateway: Gateway) -> FastAPI:
 
     def not_found(what: str):
         raise HTTPException(404, f"{what} not found")
+
+    auth = gateway.auth
+
+    # ---- access control: every /api route goes through here --------------------
+    @app.middleware("http")
+    async def require_login(request: Request, call_next):
+        path = request.url.path
+        if not path.startswith("/api/"):
+            return await call_next(request)
+        need = required_role(request.method, path)
+        user = auth.session_user(request.cookies.get(SESSION_COOKIE))
+        request.state.user = user
+        if need is not None:
+            if user is None:
+                return JSONResponse({"detail": "Please log in."}, status_code=401)
+            if need == "admin" and not user.is_admin:
+                return JSONResponse({"detail": "Only an admin can do this."}, status_code=403)
+        return await call_next(request)
+
+    def current_user(request: Request) -> User:
+        return request.state.user
+
+    def set_session(response: Response, token: str) -> None:
+        response.set_cookie(
+            SESSION_COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="lax", path="/"
+        )
+
+    def auth_error(exc: AuthError):
+        raise HTTPException(400, str(exc)) from exc
+
+    # ---- accounts -----------------------------------------------------------------
+    @app.get("/api/auth/status")
+    async def auth_status(request: Request):
+        user = request.state.user
+        return {"setup_needed": not auth.has_users(), "user": user.public() if user else None}
+
+    @app.post("/api/auth/setup")
+    async def auth_setup(body: NewUser, response: Response):
+        if auth.has_users():
+            raise HTTPException(409, "Already set up. Log in instead.")
+        try:
+            user = auth.create_user(body.username, body.password, "admin", body.display_name)
+        except AuthError as exc:
+            auth_error(exc)
+        set_session(response, auth.create_session(user.username))
+        gateway.event("info", "settings", f"Admin account {user.username} created")
+        return user.public()
+
+    @app.post("/api/auth/login")
+    async def auth_login(body: Login, response: Response):
+        try:
+            user, token = auth.login(body.username, body.password)
+        except AuthError as exc:
+            raise HTTPException(401, str(exc)) from exc
+        set_session(response, token)
+        return user.public()
+
+    @app.post("/api/auth/logout", status_code=204)
+    async def auth_logout(request: Request, response: Response):
+        auth.logout(request.cookies.get(SESSION_COOKIE))
+        response.delete_cookie(SESSION_COOKIE, path="/")
+
+    @app.put("/api/auth/password", status_code=204)
+    async def change_password(body: PasswordChange, request: Request):
+        user = current_user(request)
+        try:
+            auth.login(user.username, body.current)
+        except AuthError as exc:
+            raise HTTPException(400, "Current password is wrong.") from exc
+        try:
+            auth.set_password(user.username, body.new, keep_token=request.cookies.get(SESSION_COOKIE))
+        except AuthError as exc:
+            auth_error(exc)
+
+    @app.put("/api/auth/prefs")
+    async def set_prefs(body: Prefs, request: Request):
+        changes = body.model_dump(exclude_none=True)
+        return auth.set_prefs(current_user(request).username, changes).public()
+
+    @app.get("/api/users")
+    async def users():
+        return [u.public() for u in auth.list_users()]
+
+    @app.post("/api/users", status_code=201)
+    async def create_user(body: NewUser):
+        try:
+            user = auth.create_user(body.username, body.password, body.role, body.display_name)
+        except AuthError as exc:
+            auth_error(exc)
+        gateway.event("info", "settings", f"Account {user.username} ({user.role}) created")
+        return user.public()
+
+    @app.delete("/api/users/{username}", status_code=204)
+    async def delete_user(username: str, request: Request):
+        if username.lower() == current_user(request).username:
+            raise HTTPException(400, "You can't delete your own account.")
+        if not auth.get_user(username):
+            not_found("user")
+        try:
+            auth.delete_user(username)
+        except AuthError as exc:
+            auth_error(exc)
+
+    @app.put("/api/users/{username}/password", status_code=204)
+    async def reset_password(username: str, body: PasswordReset):
+        if not auth.get_user(username):
+            not_found("user")
+        try:
+            auth.set_password(username.lower(), body.password)
+        except AuthError as exc:
+            auth_error(exc)
+
+    @app.put("/api/users/{username}/role")
+    async def change_role(username: str, body: RoleChange):
+        if body.role not in ROLES:
+            raise HTTPException(400, "unknown role")
+        try:
+            return auth.set_role(username, body.role).public()
+        except AuthError as exc:
+            auth_error(exc)
 
     # ---- overview ---------------------------------------------------------------
     @app.get("/api/status")
@@ -171,8 +321,10 @@ def create_app(gateway: Gateway) -> FastAPI:
         return gateway.create_zone(zone_id, body.name, body.crop)
 
     @app.patch("/api/zones/{zone_id}")
-    async def update_zone(zone_id: str, body: ZoneUpdate):
+    async def update_zone(zone_id: str, body: ZoneUpdate, request: Request):
         changes = body.model_dump(exclude_unset=True)
+        if not current_user(request).is_admin and set(changes) - {"mode"}:
+            raise HTTPException(403, "Only an admin can change zone settings.")
         if changes.pop("clear_base_override", False):
             changes["base_override"] = None
         try:
@@ -269,6 +421,9 @@ def create_app(gateway: Gateway) -> FastAPI:
     # ---- live updates -----------------------------------------------------------
     @app.websocket("/ws")
     async def live(ws: WebSocket):
+        if auth.session_user(ws.cookies.get(SESSION_COOKIE)) is None:
+            await ws.close(code=4401)
+            return
         await gateway.hub.connect(ws)
         try:
             while True:
