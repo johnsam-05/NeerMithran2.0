@@ -14,6 +14,8 @@
 #define LINK_LORA 0
 #define LORA_RX_PIN 4      // Nano pin connected to E220 TXD
 #define LORA_TX_PIN 5      // Nano pin connected to E220 RXD
+#define LORA_M0_PIN 6      // E220 M0 (mode select)
+#define LORA_M1_PIN 7      // E220 M1 (mode select)
 #define LINK_BAUD 9600
 
 // ---- Sensors / actuators ----------------------------------------------------

@@ -15,6 +15,7 @@ DHT dht(DHT_PIN, DHT11);
 
 #if LINK_LORA
 #include <SoftwareSerial.h>
+#include "e220.h"
 SoftwareSerial loraSerial(LORA_RX_PIN, LORA_TX_PIN);
 #define LINK loraSerial
 #else
@@ -405,6 +406,9 @@ void setup() {
   Serial.begin(LINK_BAUD);
 #if LINK_LORA
   loraSerial.begin(LINK_BAUD);
+  if (e220Configure(loraSerial, LORA_M0_PIN, LORA_M1_PIN) < 0) {
+    debug("E220 did not answer - check wiring");
+  }
 #endif
 #if HAS_TANK
   pinMode(TRIG_PIN, OUTPUT);
