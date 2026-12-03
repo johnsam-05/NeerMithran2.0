@@ -1,0 +1,207 @@
+// Types and HTTP helpers for the gateway API.
+
+export type Level = "info" | "warning" | "critical";
+export type WeatherSource = "live" | "cached" | "static";
+
+export interface Reading {
+  id: number;
+  node_id: string;
+  ts: number;
+  soil_raw: number | null;
+  soil_pct: number | null;
+  temperature: number | null;
+  humidity: number | null;
+  distance_cm: number | null;
+  tank_pct: number | null;
+  pump: number | null;
+  faults: number;
+}
+
+export interface Node {
+  id: string;
+  name: string;
+  zone_id: string | null;
+  zone_name: string | null;
+  registered: boolean;
+  simulated: boolean;
+  online: boolean;
+  capabilities: string[];
+  firmware: string | null;
+  report_interval_s: number | null;
+  node_dry_cm: number | null;
+  soil_dry_raw: number;
+  soil_wet_raw: number;
+  tank_height_cm: number | null;
+  tank_offset_cm: number;
+  tank_min_pct: number;
+  first_seen: number;
+  last_seen: number | null;
+  latest: Reading | null;
+}
+
+export interface Adjustment {
+  label: string;
+  delta: number;
+  detail: string;
+}
+
+export interface Threshold {
+  base: number;
+  value: number;
+  stop_at: number;
+  source: WeatherSource;
+  adjustments: Adjustment[];
+}
+
+export interface ZoneDecision {
+  want_on: boolean | null;
+  reason: string;
+  level: Level;
+  soil_pct: number | null;
+  soil_sources: number;
+  tank_pct: number | null;
+  pump_node: string | null;
+  threshold: Threshold;
+  summary: string;
+  updated_at: number;
+  error: string | null;
+}
+
+export interface Zone {
+  id: string;
+  name: string;
+  crop: string;
+  crop_label: string;
+  base: number;
+  base_override: number | null;
+  mode: "auto" | "manual";
+  pump_on: boolean;
+  manual_until: number;
+  cooldown_until: number;
+  decision: Partial<ZoneDecision>;
+  nodes: string[];
+}
+
+export interface Day {
+  date: string;
+  condition: string;
+  temp_max: number | null;
+  temp_min: number | null;
+  rain_mm: number | null;
+  rain_prob: number | null;
+  et0: number | null;
+  wind_max: number | null;
+  humidity_mean: number | null;
+}
+
+export interface Location {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface Weather {
+  source: WeatherSource;
+  online: boolean;
+  last_error: string | null;
+  fetched_at: number | null;
+  age_s: number | null;
+  location: Location;
+  current: { temperature: number; humidity: number; wind: number; condition: string } | null;
+  today: Day | null;
+  tomorrow: Day | null;
+  days: Day[];
+}
+
+export interface Transport {
+  name: string;
+  kind: "serial" | "simulator";
+  connected: boolean;
+  port?: string;
+  last_error?: string | null;
+  nodes?: string[];
+}
+
+export interface LinkSettings {
+  serial_port: string;
+  simulator: boolean;
+}
+
+export interface Status {
+  version: string;
+  uptime_s: number;
+  transports: Transport[];
+  link: LinkSettings;
+  frames_in: number;
+  frames_bad: number;
+  internet: boolean;
+  location: Location;
+}
+
+export interface GatewayEvent {
+  id: number;
+  ts: number;
+  level: Level;
+  kind: string;
+  node_id: string | null;
+  zone_id: string | null;
+  message: string;
+}
+
+export type Crops = Record<string, { label: string; base: number }>;
+
+export interface Overview {
+  status: Status;
+  weather: Weather;
+  zones: Zone[];
+  nodes: Node[];
+  events: GatewayEvent[];
+  crops: Crops;
+}
+
+export class ApiError extends Error {}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let message = `${res.status} ${res.statusText}`;
+    try {
+      const data = await res.json();
+      if (typeof data.detail === "string") message = data.detail;
+      else if (Array.isArray(data.detail)) message = data.detail.map((d: { msg: string }) => d.msg).join(", ");
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(message);
+  }
+  if (res.status === 204 || res.status === 202) return undefined as T;
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  overview: () => request<Overview>("GET", "/api/overview"),
+  readings: (nodeId: string, hours: number) =>
+    request<Reading[]>("GET", `/api/nodes/${encodeURIComponent(nodeId)}/readings?hours=${hours}`),
+  updateNode: (nodeId: string, changes: Partial<Node> & { registered?: boolean }) =>
+    request<Node>("PATCH", `/api/nodes/${encodeURIComponent(nodeId)}`, changes),
+  deleteNode: (nodeId: string) => request<void>("DELETE", `/api/nodes/${encodeURIComponent(nodeId)}`),
+  calibrate: (nodeId: string, point: "dry" | "wet") =>
+    request<Node>("POST", `/api/nodes/${encodeURIComponent(nodeId)}/calibrate`, { point }),
+  ping: (nodeId: string) => request<void>("POST", `/api/nodes/${encodeURIComponent(nodeId)}/ping`),
+  createZone: (zone: { id: string; name: string; crop: string }) => request<Zone>("POST", "/api/zones", zone),
+  updateZone: (zoneId: string, changes: Record<string, unknown>) =>
+    request<Zone>("PATCH", `/api/zones/${encodeURIComponent(zoneId)}`, changes),
+  deleteZone: (zoneId: string) => request<void>("DELETE", `/api/zones/${encodeURIComponent(zoneId)}`),
+  pump: (zoneId: string, on: boolean, minutes = 5) =>
+    request<Zone>("POST", `/api/zones/${encodeURIComponent(zoneId)}/pump`, { on, minutes }),
+  refreshWeather: () => request<Weather>("POST", "/api/weather/refresh"),
+  geocode: (q: string) => request<Location[]>("GET", `/api/geocode?q=${encodeURIComponent(q)}`),
+  setLocation: (loc: Location) => request<Location>("PUT", "/api/settings/location", loc),
+  setLink: (link: LinkSettings) => request<LinkSettings>("PUT", "/api/settings/link", link),
+  serialPorts: () => request<{ device: string; description: string }[]>("GET", "/api/serial-ports"),
+  events: (limit = 200) => request<GatewayEvent[]>("GET", `/api/events?limit=${limit}`),
+};
