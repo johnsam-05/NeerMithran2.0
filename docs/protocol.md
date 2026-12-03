@@ -64,7 +64,7 @@ Fault bits:
 | 0 | 1 | DHT11 read failed |
 | 1 | 2 | Ultrasonic echo timeout |
 | 2 | 4 | Pump stopped: tank dry cut-off |
-| 3 | 8 | Pump stopped: hard maximum run time reached |
+| 3 | 8 | Pump stopped: maximum continuous run time (30 min) reached |
 
 ### `ACK` — reply to every `CMD`, `CFG` and `PING`
 
@@ -107,5 +107,7 @@ gateway crashes or the radio link drops, the pump stops on its own.
 ## Node-side safety (works even without the gateway)
 
 1. Pump lease expiry (above).
-2. Hard maximum run time of 15 minutes per lease.
+2. A single lease is at most 15 minutes, and the pump never runs more than
+   30 minutes continuously, even if the gateway keeps renewing the lease
+   (fault bit 8).
 3. Tank-dry cut-off using the stored `DRY` distance.
