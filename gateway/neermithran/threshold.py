@@ -5,7 +5,8 @@ tomorrow's forecast:
 
     threshold = crop base
               + drying adjustment  (tomorrow's evapotranspiration, ET0)
-              - rain adjustment    (expected rain x probability)
+              - rain adjustment    (rain expected today or tomorrow,
+                                      x probability, whichever is larger)
               clamped to safe limits
 
 Every adjustment carries a plain-language reason so the dashboard can explain
@@ -77,11 +78,24 @@ def base_for(crop: str, override: float | None = None) -> float:
     return float(CROPS.get(crop, CROPS["general"])["base"])
 
 
-def compute_threshold(base: float, tomorrow: dict | None, source: str) -> ThresholdResult:
+def _effective_rain(day: dict | None) -> tuple[float, float, float]:
+    """(expected mm, forecast mm, probability %) for one forecast day."""
+    if not day:
+        return 0.0, 0.0, 0.0
+    rain_mm = day.get("rain_mm") or 0.0
+    rain_prob = day.get("rain_prob")
+    if rain_prob is None:
+        rain_prob = 100.0 if rain_mm > 0 else 0.0
+    return rain_mm * rain_prob / 100, rain_mm, rain_prob
+
+
+def compute_threshold(base: float, tomorrow: dict | None, source: str, today: dict | None = None) -> ThresholdResult:
     """Compute the start/stop thresholds for one zone.
 
-    ``tomorrow`` is the daily forecast for tomorrow with optional keys
-    ``et0``, ``temp_max``, ``rain_mm``, ``rain_prob``.
+    ``tomorrow`` (and optionally ``today``) are daily forecasts with optional
+    keys ``et0``, ``temp_max``, ``rain_mm``, ``rain_prob``. Evaporation is
+    taken from tomorrow; rain from whichever day expects more, so the pump
+    also holds off on the morning of a rainy afternoon.
     """
     adjustments: list[Adjustment] = []
 
@@ -101,18 +115,18 @@ def compute_threshold(base: float, tomorrow: dict | None, source: str) -> Thresh
                     )
                 )
 
-        rain_mm = tomorrow.get("rain_mm") or 0.0
-        rain_prob = tomorrow.get("rain_prob")
-        if rain_prob is None:
-            rain_prob = 100.0 if rain_mm > 0 else 0.0
-        effective = rain_mm * rain_prob / 100
+        effective, rain_mm, rain_prob = _effective_rain(tomorrow)
+        when = "tomorrow"
+        today_effective, today_mm, today_prob = _effective_rain(today)
+        if today_effective > effective:
+            effective, rain_mm, rain_prob, when = today_effective, today_mm, today_prob, "today"
         delta = -round(_clamp(effective * RAIN_GAIN, 0, RAIN_LIMIT), 1)
         if delta:
             adjustments.append(
                 Adjustment(
                     "Rain",
                     delta,
-                    f"{rain_mm:.1f} mm rain expected ({rain_prob:.0f}% chance)",
+                    f"{rain_mm:.1f} mm rain expected {when} ({rain_prob:.0f}% chance)",
                 )
             )
 
