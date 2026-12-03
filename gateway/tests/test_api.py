@@ -39,6 +39,7 @@ def client(tmp_path, monkeypatch):
     gateway.db.set_setting("link", {"serial_port": "", "simulator": True})
     with TestClient(create_app(gateway)) as test_client:
         test_client.gateway = gateway
+        assert test_client.post("/api/auth/setup", json={"username": "admin", "password": "secret1"}).status_code == 200
         yield test_client
 
 

@@ -87,6 +87,22 @@ CREATE TABLE IF NOT EXISTS weather_history (
     data        TEXT NOT NULL,
     PRIMARY KEY (latitude, longitude, date)
 );
+
+CREATE TABLE IF NOT EXISTS users (
+    username       TEXT PRIMARY KEY,
+    password_hash  TEXT NOT NULL,
+    role           TEXT NOT NULL DEFAULT 'user',
+    display_name   TEXT,
+    prefs          TEXT,
+    created_at     REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash  TEXT PRIMARY KEY,
+    username    TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    created_at  REAL NOT NULL,
+    expires_at  REAL NOT NULL
+);
 """
 
 NODE_FIELDS = {

@@ -18,6 +18,7 @@ from .controller import COOLDOWN_S, LEASE_S, ZoneInputs, decide, needs_lease_ren
 from .db import Database
 from .link import CommandRejected, LinkManager, SerialTransport, Transport
 from .protocol import Frame
+from .auth import Auth
 from .insights import Insights
 from .simulator import SimulatorTransport
 from .smoothing import MedianFilter
@@ -77,6 +78,7 @@ class Gateway:
         self.config = config
         self.db = db or Database(config.db_path)
         self.hub = Hub()
+        self.auth = Auth(self.db)
         self.link = LinkManager(self.on_frame, self.on_link_down)
         self.insights = Insights(self.db, self.location, lambda level, msg: self.event(level, "weather", msg))
         self.weather = WeatherService(self.db, self.location, self.insights.predict_tomorrow)
