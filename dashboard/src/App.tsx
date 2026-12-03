@@ -1,4 +1,5 @@
-import { Activity as ActivityIcon, Cpu, Droplets, LayoutDashboard, MapPin, Settings as SettingsIcon } from "lucide-react";
+import { Activity as ActivityIcon, Cpu, Droplets, LayoutDashboard, LogOut, MapPin, Settings as SettingsIcon } from "lucide-react";
+import { useAuth } from "./auth";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { Chip, Notice } from "./components/ui";
 import { SOURCE_LABEL } from "./format";
@@ -40,6 +41,21 @@ function StatusChips() {
   );
 }
 
+function UserBox() {
+  const { user, logout } = useAuth();
+  return (
+    <div className="user-box">
+      <div style={{ minWidth: 0 }}>
+        <strong>{user.display_name}</strong>
+        <span>{user.role === "admin" ? "Admin" : "User"}</span>
+      </div>
+      <button className="btn icon" onClick={logout} title="Log out" aria-label="Log out">
+        <LogOut size={15} />
+      </button>
+    </div>
+  );
+}
+
 export function App() {
   const { loaded, error, nodes, status } = useStore();
   const pending = Object.values(nodes).filter((n) => !n.registered).length;
@@ -72,6 +88,7 @@ export function App() {
             <SettingsIcon size={17} /> Settings
           </NavLink>
         </nav>
+        <UserBox />
         <div className="sidebar-foot">Gateway v{status?.version ?? "—"}</div>
       </aside>
 

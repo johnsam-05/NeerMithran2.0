@@ -185,7 +185,6 @@ select {
 }
 
 .sidebar-foot {
-  margin-top: auto;
   font-size: 0.75rem;
   color: var(--text-3);
   padding: 0 6px;
@@ -907,4 +906,79 @@ select {
 }
 .compare-table td + td {
   text-align: right;
+}
+
+/* ---- Login & accounts ----------------------------------------------------- */
+.auth-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--page);
+}
+.auth-card {
+  width: min(420px, 100%);
+}
+.auth-card h1 {
+  margin: 18px 0 4px;
+  font-size: 1.5rem;
+}
+.auth-brand {
+  padding: 0;
+}
+.auth-form .field label {
+  font-size: 0.85rem;
+  color: var(--text-2);
+}
+.auth-form input {
+  font-size: 1rem;
+  padding: 10px 12px;
+}
+.password-input {
+  display: flex;
+  gap: 6px;
+}
+.password-input input {
+  flex: 1;
+  min-width: 0;
+}
+.btn.big {
+  padding: 12px 18px;
+  font-size: 1rem;
+  justify-content: center;
+}
+.user-box {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px;
+  border-top: 1px solid var(--border);
+}
+.user-box strong {
+  display: block;
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-box span {
+  font-size: 0.72rem;
+  color: var(--text-2);
+}
+.user-box .btn {
+  margin-left: auto;
+}
+.user-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.user-row select,
+.user-row input {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 8px;
 }
