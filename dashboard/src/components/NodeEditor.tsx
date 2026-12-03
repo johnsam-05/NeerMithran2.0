@@ -1,4 +1,4 @@
-import { Radio, Trash2, X } from "lucide-react";
+import { Download, Radio, Trash2, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, type Node } from "../api";
 import { ago, dateTime, num, pct } from "../format";
@@ -204,6 +204,9 @@ export function NodeEditor({ node, onClose }: { node: Node; onClose: () => void 
             <button className="btn" disabled={busy || !node.online} onClick={() => act(() => api.ping(node.id), "Ping sent — the node will answer with its details.")}>
               <Radio size={14} /> Ping
             </button>
+            <a className="btn" href={`/api/nodes/${encodeURIComponent(node.id)}/readings.csv?hours=168`} download>
+              <Download size={14} /> Last 7 days (CSV)
+            </a>
             <span className="spacer" />
             <button className="btn danger" disabled={busy} onClick={remove}>
               <Trash2 size={14} /> Remove node
