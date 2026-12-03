@@ -15,12 +15,6 @@ function SoilGauge({ soil, start, stop }: { soil: number | null; start: number; 
     >
       <div className="band" style={{ left: `${start}%`, width: `${Math.max(0, stop - start)}%` }} />
       <div className="fill" style={{ width: `${soil ?? 0}%` }} />
-      <span className="mark top" style={{ left: `${start}%` }}>
-        start {start.toFixed(0)}%
-      </span>
-      <span className="mark bottom" style={{ left: `${stop}%` }}>
-        stop {stop.toFixed(0)}%
-      </span>
     </div>
   );
 }
@@ -51,7 +45,7 @@ export function ZoneCard({ zone }: { zone: Zone }) {
 
   return (
     <section className="card" aria-label={zone.name}>
-      <div className="card-head">
+      <div className="card-head zone-head">
         <div className="title">
           <Sprout size={18} color="var(--brand)" />
           <h2>{zone.name}</h2>
@@ -90,7 +84,15 @@ export function ZoneCard({ zone }: { zone: Zone }) {
             )}
           </div>
 
-          {threshold && <SoilGauge soil={d.soil_pct ?? null} start={threshold.value} stop={threshold.stop_at} />}
+          {threshold && (
+            <>
+              <SoilGauge soil={d.soil_pct ?? null} start={threshold.value} stop={threshold.stop_at} />
+              <div className="gauge-caption tiny muted">
+                <span className="band-key" aria-hidden /> Pump starts below {threshold.value.toFixed(0)}% and stops at{" "}
+                {threshold.stop_at.toFixed(0)}%
+              </div>
+            </>
+          )}
 
           <div className="zone-stats">
             <div className="stat">
