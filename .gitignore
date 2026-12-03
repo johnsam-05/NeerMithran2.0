@@ -16,6 +16,7 @@ venv/
 # Node / dashboard
 node_modules/
 dashboard/dist/
+*.tsbuildinfo
 
 # Runtime data
 data/
