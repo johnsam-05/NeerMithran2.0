@@ -3,8 +3,10 @@
 Fallback order used by the decision engine:
   1. live     — fetched recently and the internet is reachable
   2. cached   — internet is down, but a stored forecast still covers tomorrow
-  3. static   — no usable forecast; the crop base threshold is used unchanged
-     (phase 3 adds a local ML prediction before this step)
+  3. predicted — no usable forecast; the local model predicts tomorrow from
+     the field sensors and the season (see forecast_model.py)
+  4. static   — no forecast and no model yet; the crop base threshold is used
+     unchanged
 """
 
 from __future__ import annotations
@@ -120,9 +122,15 @@ async def geocode(query: str, client: httpx.AsyncClient | None = None) -> list[d
 
 
 class WeatherService:
-    def __init__(self, db: Database, get_location: Callable[[], dict]) -> None:
+    def __init__(
+        self,
+        db: Database,
+        get_location: Callable[[], dict],
+        predictor: Callable[[float], dict | None] | None = None,
+    ) -> None:
         self.db = db
         self.get_location = get_location
+        self.predictor = predictor
         self.last_attempt: float | None = None
         self.last_success: float | None = None
         self.last_error: str | None = None
@@ -183,7 +191,7 @@ class WeatherService:
             "days": [],
         }
         if not stored:
-            return {**base, "source": "static"}
+            return self._predicted(base, now)
 
         payload = stored["payload"]
         days = normalise_days(payload)
@@ -193,8 +201,12 @@ class WeatherService:
         age = now - stored["fetched_at"]
 
         if tomorrow is None:
-            source = "static"
-        elif self.online and age <= LIVE_MAX_AGE_S:
+            return self._predicted(
+                {**base, "fetched_at": stored["fetched_at"], "age_s": round(age), "today": today,
+                 "days": [d for d in days if d["date"] >= local_date(payload, now, 0)]},
+                now,
+            )
+        if self.online and age <= LIVE_MAX_AGE_S:
             source = "live"
         else:
             source = "cached"
@@ -213,6 +225,7 @@ class WeatherService:
         return {
             **base,
             "source": source,
+            "prediction": None,
             "fetched_at": stored["fetched_at"],
             "age_s": round(age),
             "current": current,
@@ -220,3 +233,10 @@ class WeatherService:
             "tomorrow": tomorrow,
             "days": [d for d in days if d["date"] >= local_date(payload, now, 0)],
         }
+
+    def _predicted(self, base: dict, now: float) -> dict:
+        """No forecast covers tomorrow: use the local model if there is one."""
+        prediction = self.predictor(now) if self.predictor else None
+        if prediction is None:
+            return {**base, "source": "static", "prediction": None}
+        return {**base, "source": "predicted", "tomorrow": prediction, "prediction": prediction}

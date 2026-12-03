@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import re
@@ -10,14 +11,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .auth import ROLES, SESSION_COOKIE, SESSION_DAYS, AuthError, User, required_role
 from .link import available_ports
 from .service import Gateway
-from .threshold import CROPS
+from .threshold import CROPS, base_for
 from .weather import geocode
 
 
@@ -67,6 +69,43 @@ class LinkUpdate(BaseModel):
     simulator: bool = True
 
 
+class Login(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class NewUser(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=200)
+    display_name: str = Field("", max_length=40)
+    role: str = "user"
+
+
+class PasswordChange(BaseModel):
+    current: str = Field(min_length=1, max_length=200)
+    new: str = Field(min_length=1, max_length=200)
+
+
+class PasswordReset(BaseModel):
+    password: str = Field(min_length=1, max_length=200)
+
+
+class RoleChange(BaseModel):
+    role: str
+
+
+class TelegramUpdate(BaseModel):
+    token: str | None = Field(None, max_length=100)
+    enabled: bool | None = None
+    ai_key: str | None = Field(None, max_length=300)
+    ai_enabled: bool | None = None
+
+
+class Prefs(BaseModel):
+    mode: str | None = Field(None, pattern="^(simple|advanced)$")
+    lang: str | None = Field(None, pattern="^(en|ta)$")
+
+
 def create_app(gateway: Gateway) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -78,6 +117,126 @@ def create_app(gateway: Gateway) -> FastAPI:
 
     def not_found(what: str):
         raise HTTPException(404, f"{what} not found")
+
+    auth = gateway.auth
+
+    # ---- access control: every /api route goes through here --------------------
+    @app.middleware("http")
+    async def require_login(request: Request, call_next):
+        path = request.url.path
+        if not path.startswith("/api/"):
+            return await call_next(request)
+        need = required_role(request.method, path)
+        user = auth.session_user(request.cookies.get(SESSION_COOKIE))
+        request.state.user = user
+        if need is not None:
+            if user is None:
+                return JSONResponse({"detail": "Please log in."}, status_code=401)
+            if need == "admin" and not user.is_admin:
+                return JSONResponse({"detail": "Only an admin can do this."}, status_code=403)
+        return await call_next(request)
+
+    def current_user(request: Request) -> User:
+        return request.state.user
+
+    def set_session(response: Response, token: str) -> None:
+        response.set_cookie(
+            SESSION_COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, samesite="lax", path="/"
+        )
+
+    def auth_error(exc: AuthError):
+        raise HTTPException(400, str(exc)) from exc
+
+    # ---- accounts -----------------------------------------------------------------
+    @app.get("/api/auth/status")
+    async def auth_status(request: Request):
+        user = request.state.user
+        return {"setup_needed": not auth.has_users(), "user": user.public() if user else None}
+
+    @app.post("/api/auth/setup")
+    async def auth_setup(body: NewUser, response: Response):
+        if auth.has_users():
+            raise HTTPException(409, "Already set up. Log in instead.")
+        try:
+            user = auth.create_user(body.username, body.password, "admin", body.display_name)
+        except AuthError as exc:
+            auth_error(exc)
+        set_session(response, auth.create_session(user.username))
+        gateway.event("info", "settings", f"Admin account {user.username} created")
+        return user.public()
+
+    @app.post("/api/auth/login")
+    async def auth_login(body: Login, response: Response):
+        try:
+            user, token = auth.login(body.username, body.password)
+        except AuthError as exc:
+            raise HTTPException(401, str(exc)) from exc
+        set_session(response, token)
+        return user.public()
+
+    @app.post("/api/auth/logout", status_code=204)
+    async def auth_logout(request: Request, response: Response):
+        auth.logout(request.cookies.get(SESSION_COOKIE))
+        response.delete_cookie(SESSION_COOKIE, path="/")
+
+    @app.put("/api/auth/password", status_code=204)
+    async def change_password(body: PasswordChange, request: Request):
+        user = current_user(request)
+        try:
+            auth.login(user.username, body.current)
+        except AuthError as exc:
+            raise HTTPException(400, "Current password is wrong.") from exc
+        try:
+            auth.set_password(user.username, body.new, keep_token=request.cookies.get(SESSION_COOKIE))
+        except AuthError as exc:
+            auth_error(exc)
+
+    @app.put("/api/auth/prefs")
+    async def set_prefs(body: Prefs, request: Request):
+        changes = body.model_dump(exclude_none=True)
+        return auth.set_prefs(current_user(request).username, changes).public()
+
+    @app.get("/api/users")
+    async def users():
+        return [u.public() for u in auth.list_users()]
+
+    @app.post("/api/users", status_code=201)
+    async def create_user(body: NewUser):
+        try:
+            user = auth.create_user(body.username, body.password, body.role, body.display_name)
+        except AuthError as exc:
+            auth_error(exc)
+        gateway.event("info", "settings", f"Account {user.username} ({user.role}) created")
+        return user.public()
+
+    @app.delete("/api/users/{username}", status_code=204)
+    async def delete_user(username: str, request: Request):
+        if username.lower() == current_user(request).username:
+            raise HTTPException(400, "You can't delete your own account.")
+        if not auth.get_user(username):
+            not_found("user")
+        try:
+            auth.delete_user(username)
+        except AuthError as exc:
+            auth_error(exc)
+
+    @app.put("/api/users/{username}/password", status_code=204)
+    async def reset_password(username: str, body: PasswordReset):
+        if not auth.get_user(username):
+            not_found("user")
+        try:
+            auth.set_password(username.lower(), body.password)
+        except AuthError as exc:
+            auth_error(exc)
+
+    @app.put("/api/users/{username}/role")
+    async def change_role(username: str, body: RoleChange):
+        if body.role not in ROLES:
+            raise HTTPException(400, "unknown role")
+        try:
+            return auth.set_role(username, body.role).public()
+        except AuthError as exc:
+            auth_error(exc)
 
     # ---- overview ---------------------------------------------------------------
     @app.get("/api/status")
@@ -170,8 +329,10 @@ def create_app(gateway: Gateway) -> FastAPI:
         return gateway.create_zone(zone_id, body.name, body.crop)
 
     @app.patch("/api/zones/{zone_id}")
-    async def update_zone(zone_id: str, body: ZoneUpdate):
+    async def update_zone(zone_id: str, body: ZoneUpdate, request: Request):
         changes = body.model_dump(exclude_unset=True)
+        if not current_user(request).is_admin and set(changes) - {"mode"}:
+            raise HTTPException(403, "Only an admin can change zone settings.")
         if changes.pop("clear_base_override", False):
             changes["base_override"] = None
         try:
@@ -189,8 +350,9 @@ def create_app(gateway: Gateway) -> FastAPI:
         gateway.delete_zone(zone_id)
 
     @app.post("/api/zones/{zone_id}/pump")
-    async def pump(zone_id: str, body: PumpRequest):
-        zone = await gateway.manual_pump(zone_id, body.on, body.minutes)
+    async def pump(zone_id: str, body: PumpRequest, request: Request):
+        user = current_user(request)
+        zone = await gateway.manual_pump(zone_id, body.on, body.minutes, by=user.display_name if user else None)
         return zone or not_found("zone")
 
     @app.get("/api/crops")
@@ -205,6 +367,32 @@ def create_app(gateway: Gateway) -> FastAPI:
     @app.post("/api/weather/refresh")
     async def refresh_weather():
         return await gateway.refresh_weather()
+
+    # ---- insights: weather history, offline model, water savings ---------------
+    @app.get("/api/insights/status")
+    async def insights_status():
+        return gateway.insights.status()
+
+    @app.post("/api/insights/update")
+    async def insights_update():
+        await gateway.insights.update(force=True)
+        status = gateway.insights.status()
+        if status["history"]["days"] == 0 and status["last_error"]:
+            raise HTTPException(503, "Downloading weather history needs internet.")
+        return status
+
+    @app.get("/api/insights/water")
+    async def water_report(
+        zone: str = Query("Z1", max_length=8),
+        months: int = Query(12, ge=1, le=72),
+        acres: float = Query(1.0, gt=0, le=1000),
+    ):
+        z = gateway.db.get_zone(zone) or not_found("zone")
+        base = base_for(z["crop"], z["base_override"])
+        report = await asyncio.to_thread(gateway.insights.water_report, base, months, acres)
+        if report is None:
+            raise HTTPException(409, "No weather history yet. Connect to the internet once to download it.")
+        return {**report, "zone": {"id": z["id"], "name": z["name"], "crop": z["crop"]}}
 
     @app.get("/api/geocode")
     async def search_place(q: str = Query(min_length=2, max_length=80)):
@@ -239,9 +427,51 @@ def create_app(gateway: Gateway) -> FastAPI:
     async def link_log():
         return gateway.link.log_lines
 
+    # ---- telegram bot -------------------------------------------------------------
+    bot = gateway.telegram
+
+    @app.get("/api/telegram")
+    async def telegram_settings():
+        return bot.public_settings()
+
+    @app.put("/api/telegram")
+    async def telegram_update(body: TelegramUpdate):
+        try:
+            return await bot.configure(**body.model_dump())
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/telegram/me")
+    async def telegram_me(request: Request):
+        user = current_user(request)
+        return {
+            "enabled": bot.settings()["enabled"],
+            "connected": bot.connected,
+            "bot_username": bot.bot_username,
+            "chats": [bot._chat_view(c) for c in gateway.db.list_chats(user.username)],
+        }
+
+    @app.post("/api/telegram/link-code")
+    async def telegram_link_code(request: Request):
+        if not bot.running:
+            raise HTTPException(409, "The Telegram bot is not switched on. Ask the admin to set it up in Settings.")
+        return bot.create_link_code(current_user(request).username)
+
+    @app.delete("/api/telegram/chats/{chat_id}", status_code=204)
+    async def telegram_unlink(chat_id: int, request: Request):
+        user = current_user(request)
+        chat = gateway.db.get_chat(chat_id) or not_found("chat")
+        if chat["username"] != user.username and not user.is_admin:
+            raise HTTPException(403, "That chat belongs to another account.")
+        gateway.db.unlink_chat(chat_id)
+        await bot.send(chat_id, "This chat was disconnected from the farm in the dashboard.")
+
     # ---- live updates -----------------------------------------------------------
     @app.websocket("/ws")
     async def live(ws: WebSocket):
+        if auth.session_user(ws.cookies.get(SESSION_COOKIE)) is None:
+            await ws.close(code=4401)
+            return
         await gateway.hub.connect(ws)
         try:
             while True:

@@ -77,6 +77,41 @@ CREATE TABLE IF NOT EXISTS forecasts (
     longitude   REAL NOT NULL,
     payload     TEXT NOT NULL
 );
+
+-- Daily observed weather (Open-Meteo archive) for the farm's location:
+-- used for the water-savings report and to train the offline forecast model.
+CREATE TABLE IF NOT EXISTS weather_history (
+    latitude    REAL NOT NULL,
+    longitude   REAL NOT NULL,
+    date        TEXT NOT NULL,
+    data        TEXT NOT NULL,
+    PRIMARY KEY (latitude, longitude, date)
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    username       TEXT PRIMARY KEY,
+    password_hash  TEXT NOT NULL,
+    role           TEXT NOT NULL DEFAULT 'user',
+    display_name   TEXT,
+    prefs          TEXT,
+    created_at     REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash  TEXT PRIMARY KEY,
+    username    TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    created_at  REAL NOT NULL,
+    expires_at  REAL NOT NULL
+);
+
+-- Telegram chats linked to a dashboard account (removed with the account).
+CREATE TABLE IF NOT EXISTS telegram_chats (
+    chat_id    INTEGER PRIMARY KEY,
+    username   TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    name       TEXT,
+    alerts     INTEGER NOT NULL DEFAULT 1,
+    linked_at  REAL NOT NULL
+);
 """
 
 NODE_FIELDS = {
@@ -251,7 +286,68 @@ class Database:
             return None
         return {"fetched_at": row["fetched_at"], "payload": json.loads(row["payload"])}
 
-    # ---- helpers ----------------------------------------------------------
+    # ---- telegram chats -------------------------------------------------------
+    def link_chat(self, chat_id: int, username: str, name: str = "") -> dict:
+        self.conn.execute(
+            "INSERT INTO telegram_chats(chat_id, username, name, alerts, linked_at) VALUES(?, ?, ?, 1, ?) "
+            "ON CONFLICT(chat_id) DO UPDATE SET username=excluded.username, name=excluded.name, "
+            "linked_at=excluded.linked_at",
+            (chat_id, username, name[:60], time.time()),
+        )
+        self.conn.commit()
+        return self.get_chat(chat_id)  # type: ignore[return-value]
+
+    def get_chat(self, chat_id: int) -> dict | None:
+        row = self.conn.execute("SELECT * FROM telegram_chats WHERE chat_id=?", (chat_id,)).fetchone()
+        return dict(row) if row else None
+
+    def list_chats(self, username: str | None = None) -> list[dict]:
+        if username is None:
+            rows = self.conn.execute("SELECT * FROM telegram_chats ORDER BY linked_at").fetchall()
+        else:
+            rows = self.conn.execute(
+                "SELECT * FROM telegram_chats WHERE username=? ORDER BY linked_at", (username,)
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def set_chat_alerts(self, chat_id: int, on: bool) -> None:
+        self.conn.execute("UPDATE telegram_chats SET alerts=? WHERE chat_id=?", (int(on), chat_id))
+        self.conn.commit()
+
+    def unlink_chat(self, chat_id: int) -> None:
+        self.conn.execute("DELETE FROM telegram_chats WHERE chat_id=?", (chat_id,))
+        self.conn.commit()
+
+    # ---- weather history --------------------------------------------------
+    @staticmethod
+    def _grid(value: float) -> float:
+        return round(float(value), 2)
+
+    def save_history(self, latitude: float, longitude: float, days: list[dict]) -> int:
+        lat, lon = self._grid(latitude), self._grid(longitude)
+        self.conn.executemany(
+            "INSERT INTO weather_history(latitude, longitude, date, data) VALUES(?, ?, ?, ?) "
+            "ON CONFLICT(latitude, longitude, date) DO UPDATE SET data=excluded.data",
+            [(lat, lon, d["date"], json.dumps(d)) for d in days],
+        )
+        self.conn.commit()
+        return len(days)
+
+    def load_history(self, latitude: float, longitude: float) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT data FROM weather_history WHERE latitude=? AND longitude=? ORDER BY date",
+            (self._grid(latitude), self._grid(longitude)),
+        ).fetchall()
+        return [json.loads(r["data"]) for r in rows]
+
+    def history_range(self, latitude: float, longitude: float) -> tuple[str | None, str | None, int]:
+        row = self.conn.execute(
+            "SELECT MIN(date) AS first, MAX(date) AS last, COUNT(*) AS n FROM weather_history "
+            "WHERE latitude=? AND longitude=?",
+            (self._grid(latitude), self._grid(longitude)),
+        ).fetchone()
+        return row["first"], row["last"], row["n"]
+
     def _update(self, table: str, allowed: set[str], key: str, changes: dict) -> None:
         unknown = set(changes) - allowed
         if unknown:

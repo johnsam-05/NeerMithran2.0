@@ -41,5 +41,18 @@ export function signed(value: number): string {
 export const SOURCE_LABEL = {
   live: "Live forecast",
   cached: "Cached forecast",
+  predicted: "Local prediction",
   static: "No forecast",
 } as const;
+
+/** Litres in Indian style: 4,52,300 L, or "4.5 lakh L" for big numbers. */
+export function litres(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1e7) return `${(value / 1e7).toFixed(1)} crore L`;
+  if (abs >= 1e5) return `${(value / 1e5).toFixed(1)} lakh L`;
+  return `${Math.round(value).toLocaleString("en-IN")} L`;
+}
+
+export function monthLabel(month: string): string {
+  return new Date(`${month}-01T00:00:00`).toLocaleDateString([], { month: "short", year: "2-digit" });
+}

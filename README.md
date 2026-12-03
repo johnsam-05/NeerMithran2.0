@@ -8,9 +8,20 @@ irrigation threshold from **tomorrow's weather forecast** instead of using a
 fixed cut-off, controls the pumps, and serves a local dashboard that keeps
 working without internet.
 
+- **Accounts**: log in to the dashboard; admins manage settings, users can
+  watch the farm and run the pumps.
+- **Simple view**: big status sentence, soil and tank in words and one
+  Start/Stop button per field, in English or Tamil, for older family members.
+  **Full view** keeps every chart and setting.
+- **Telegram bot**: status, pump control and warnings on the phone, with an
+  optional AI helper that answers questions in plain words.
+- **Insights**: water saved vs a timer and a fixed threshold, replayed on
+  years of real weather for the farm, and an offline forecast model.
+
 - [Architecture](docs/architecture.md)
 - [Link protocol](docs/protocol.md)
 - [Wiring](docs/wiring.md)
+- [Telegram bot](docs/telegram.md)
 - [Review demo script](docs/review-demo.md)
 - [Roadmap](docs/roadmap.md)
 
@@ -47,8 +58,13 @@ cd ..\gateway
 .venv\Scripts\python -m neermithran
 ```
 
-Open http://localhost:8000. The simulated field starts automatically, so the
-dashboard works before any hardware is connected.
+Open http://localhost:8000. On the first visit the dashboard asks you to
+create the **admin account**; add accounts for family members and workers
+later in **Settings → Accounts** (new accounts start in the simple view). The
+simulated field starts automatically, so the dashboard works before any
+hardware is connected.
+
+To get the farm on Telegram, follow [docs/telegram.md](docs/telegram.md).
 
 To connect the real node, flash it ([firmware/README.md](firmware/README.md)),
 then pick its COM port in **Settings → Node link**.

@@ -1,8 +1,12 @@
-import { Activity as ActivityIcon, Cpu, LayoutDashboard, MapPin, Settings as SettingsIcon } from "lucide-react";
+import { Activity as ActivityIcon, Cpu, Droplets, Eye, LayoutDashboard, LogOut, MapPin, Settings as SettingsIcon } from "lucide-react";
+import { api, type Mode } from "./api";
+import { useAuth } from "./auth";
+import { SimpleView } from "./SimpleView";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { Chip, Notice } from "./components/ui";
 import { SOURCE_LABEL } from "./format";
 import { Activity } from "./pages/Activity";
+import { Insights } from "./pages/Insights";
 import { Nodes } from "./pages/Nodes";
 import { Overview } from "./pages/Overview";
 import { Settings } from "./pages/Settings";
@@ -13,6 +17,7 @@ const TITLES: Record<string, string> = {
   "/nodes": "Nodes",
   "/settings": "Settings",
   "/activity": "Activity",
+  "/insights": "Water & forecast insights",
 };
 
 function StatusChips() {
@@ -38,10 +43,43 @@ function StatusChips() {
   );
 }
 
+function useMode(): [Mode, (mode: Mode) => void] {
+  const { user, updateUser } = useAuth();
+  const setMode = (mode: Mode) => {
+    updateUser({ ...user, prefs: { ...user.prefs, mode } });
+    api.setPrefs({ mode }).then(updateUser).catch(() => undefined);
+  };
+  return [user.prefs.mode ?? "simple", setMode];
+}
+
+function UserBox({ onSimple }: { onSimple: () => void }) {
+  const { user, logout } = useAuth();
+  return (
+    <div className="user-box">
+      <button className="btn small simple-switch" onClick={onSimple}>
+        <Eye size={14} /> Simple view
+      </button>
+      <div style={{ minWidth: 0 }}>
+        <strong>{user.display_name}</strong>
+        <span>{user.role === "admin" ? "Admin" : "User"}</span>
+      </div>
+      <button className="btn icon" onClick={logout} title="Log out" aria-label="Log out">
+        <LogOut size={15} />
+      </button>
+    </div>
+  );
+}
+
 export function App() {
   const { loaded, error, nodes, status } = useStore();
   const pending = Object.values(nodes).filter((n) => !n.registered).length;
   const path = useLocation().pathname;
+  const [mode, setMode] = useMode();
+
+  if (mode === "simple") {
+    if (!loaded) return <div className="loading">{error ? `Can't reach the gateway (${error}).` : "Connecting…"}</div>;
+    return <SimpleView onAdvanced={() => setMode("advanced")} />;
+  }
 
   return (
     <div className="app">
@@ -60,6 +98,9 @@ export function App() {
           <NavLink to="/nodes">
             <Cpu size={17} /> Nodes {pending > 0 && <span className="count">{pending}</span>}
           </NavLink>
+          <NavLink to="/insights">
+            <Droplets size={17} /> Insights
+          </NavLink>
           <NavLink to="/activity">
             <ActivityIcon size={17} /> Activity
           </NavLink>
@@ -67,6 +108,7 @@ export function App() {
             <SettingsIcon size={17} /> Settings
           </NavLink>
         </nav>
+        <UserBox onSimple={() => setMode("simple")} />
         <div className="sidebar-foot">Gateway v{status?.version ?? "—"}</div>
       </aside>
 
@@ -97,6 +139,7 @@ export function App() {
           <Routes>
             <Route path="/" element={<Overview />} />
             <Route path="/nodes" element={<Nodes />} />
+            <Route path="/insights" element={<Insights />} />
             <Route path="/activity" element={<Activity />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Overview />} />

@@ -48,3 +48,12 @@ def test_base_for_crop_and_override():
     assert base_for("paddy") == 60
     assert base_for("unknown-crop") == 35
     assert base_for("paddy", 50) == 50
+
+
+def test_rain_today_counts_when_larger_than_tomorrow():
+    tomorrow = {"et0": 4.0, "rain_mm": 2, "rain_prob": 50}
+    today = {"et0": 4.0, "rain_mm": 12, "rain_prob": 90}
+    result = compute_threshold(35, tomorrow, "live", today=today)
+    rain = [a for a in result.adjustments if a.label == "Rain"][0]
+    assert "today" in rain.detail
+    assert result.value < compute_threshold(35, tomorrow, "live").value

@@ -18,8 +18,11 @@ from .controller import COOLDOWN_S, LEASE_S, ZoneInputs, decide, needs_lease_ren
 from .db import Database
 from .link import CommandRejected, LinkManager, SerialTransport, Transport
 from .protocol import Frame
+from .auth import Auth
+from .insights import Insights
 from .simulator import SimulatorTransport
 from .smoothing import MedianFilter
+from .telegram import TelegramBot
 from .threshold import CROPS, base_for, compute_threshold
 from .weather import WeatherService
 
@@ -76,12 +79,15 @@ class Gateway:
         self.config = config
         self.db = db or Database(config.db_path)
         self.hub = Hub()
+        self.auth = Auth(self.db)
         self.link = LinkManager(self.on_frame, self.on_link_down)
-        self.weather = WeatherService(self.db, self.location)
+        self.insights = Insights(self.db, self.location, lambda level, msg: self.event(level, "weather", msg))
+        self.weather = WeatherService(self.db, self.location, self.insights.predict_tomorrow)
         self.zones: dict[str, ZoneRuntime] = {}
         self.online: dict[str, bool] = {}
         self.last_faults: dict[str, int] = {}
         self.smooth = MedianFilter()
+        self.telegram = TelegramBot(self)
         self.started_at = time.time()
         self._tasks: list[asyncio.Task] = []
 
@@ -94,10 +100,12 @@ class Gateway:
             asyncio.create_task(self._control_loop()),
             asyncio.create_task(self._liveness_loop()),
         ]
+        await self.telegram.start()
 
     async def stop(self) -> None:
         for task in self._tasks:
             task.cancel()
+        await self.telegram.stop()
         self.link.stop()
         self.db.close()
 
@@ -118,6 +126,7 @@ class Gateway:
         self.db.set_setting("location", loc)
         self.event("info", "settings", f"Farm location set to {name}")
         asyncio.ensure_future(self.refresh_weather())
+        asyncio.ensure_future(self.insights.update(force=True))
         return loc
 
     def link_settings(self) -> dict:
@@ -169,6 +178,7 @@ class Gateway:
         record = self.db.add_event(level, kind, message, node_id, zone_id)
         log.info("[%s] %s", level, message)
         self.hub.publish("event", record)
+        self.telegram.alert(level, message)
 
     def publish_status(self) -> None:
         self.hub.publish("status", self.status())
@@ -418,7 +428,7 @@ class Gateway:
         self.zones.pop(zone_id, None)
         self.hub.publish("zone_deleted", {"id": zone_id})
 
-    async def manual_pump(self, zone_id: str, on: bool, minutes: float) -> dict | None:
+    async def manual_pump(self, zone_id: str, on: bool, minutes: float, by: str | None = None) -> dict | None:
         zone = self.db.get_zone(zone_id)
         if zone is None:
             return None
@@ -428,7 +438,7 @@ class Gateway:
         self.event(
             "info",
             "pump",
-            f"{zone['name']}: manual pump {'ON for %g min' % minutes if on else 'OFF'}",
+            f"{zone['name']}: manual pump {'ON for %g min' % minutes if on else 'OFF'}" + (f" — by {by}" if by else ""),
             zone_id=zone_id,
         )
         await self.control_zone(zone_id)
@@ -438,7 +448,7 @@ class Gateway:
     def threshold_for(self, zone: dict, weather: dict | None = None):
         weather = weather or self.weather.snapshot()
         base = base_for(zone["crop"], zone["base_override"])
-        return compute_threshold(base, weather.get("tomorrow"), weather["source"])
+        return compute_threshold(base, weather.get("tomorrow"), weather["source"], today=weather.get("today"))
 
     def _fresh(self, node: dict, reading: dict | None, now: float) -> bool:
         return (
@@ -569,7 +579,12 @@ class Gateway:
         await self.weather.refresh()
         snap = self.weather.snapshot()
         if snap["source"] != before or was_online != self.weather.online:
-            labels = {"live": "live forecast", "cached": "cached forecast (offline)", "static": "fixed crop threshold (no forecast)"}
+            labels = {
+                "live": "live forecast",
+                "cached": "cached forecast (offline)",
+                "predicted": "local prediction (offline model)",
+                "static": "fixed crop threshold (no forecast)",
+            }
             level = "info" if snap["source"] == "live" else "warning"
             self.event(level, "weather", f"Weather source: {labels[snap['source']]}")
         self.hub.publish("weather", snap)
@@ -580,6 +595,8 @@ class Gateway:
         while True:
             try:
                 await self.refresh_weather()
+                if self.weather.online:
+                    await self.insights.update()
             except Exception:
                 log.exception("weather loop error")
             # Retry sooner while offline so we notice when the internet returns.

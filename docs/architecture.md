@@ -57,14 +57,17 @@ One Python process (FastAPI) that:
 - stores every reading and every forecast in SQLite;
 - downloads tomorrow's forecast (temperature, rain, evapotranspiration);
 - computes each zone's **dynamic threshold** and decides on the pump;
-- serves the dashboard and pushes live updates over WebSocket.
+- serves the dashboard and pushes live updates over WebSocket;
+- checks every API call against the logged-in account (admin or user);
+- runs the Telegram bot: status and pump commands, and warnings pushed to
+  linked phones (see [telegram.md](telegram.md)).
 
 ### Dynamic threshold
 
 ```
 threshold = crop base
           + drying adjustment   ← tomorrow's evapotranspiration (ET₀)
-          − rain adjustment     ← expected rain × probability
+          − rain adjustment     ← rain expected today or tomorrow × probability
           (clamped between 15 % and 75 %)
 pump on  below threshold
 pump off at threshold + 8 %     (hysteresis: no rapid on/off)
@@ -79,7 +82,29 @@ Every adjustment is shown on the dashboard in plain words, for example
 |---|---|---|
 | Available | Live forecast, refreshed hourly | Full dynamic threshold |
 | Down | Last saved forecast while it still covers tomorrow | Dynamic threshold continues |
-| Down for days | None | Crop base threshold (phase 3: local ML prediction) |
+| Down for days | Local prediction from the field's DHT11 + season | Dynamic threshold continues |
+| Never been online | None | Crop base threshold |
+
+### Offline forecast model
+
+The gateway keeps six years of observed weather for the farm (Open-Meteo
+archive, downloaded once and topped up while online). From it, it trains a
+small model that predicts tomorrow's evaporation (ridge regression) and chance
+of rain (logistic regression) from the date and the field's own temperature
+and humidity readings. It is plain Python, so it runs on the Raspberry Pi
+without extra libraries, and is tested on the most recent year, which it does
+not see while training. For Tirunelveli: evaporation error 0.68 mm vs 0.93 mm
+for seasonal averages; rain/no-rain right on 68 % of days vs 62 %.
+
+### Water-savings report
+
+The Insights page replays past seasons hour by hour with a simple soil model
+and three ways of watering: a daily timer, a fixed-threshold sensor, and
+NeerMithran's dynamic threshold. For Tirunelveli 2021-2025 the sensor
+strategies used about 45 % less water than a timer. The weather adjustment
+saved a further 1-3.5 % over a fixed threshold, mainly by not watering just
+before rain. The fixed-threshold sensor gets most of the saving; the forecast
+adds a smaller saving on top.
 
 Everything else — data collection, pump control, the dashboard — runs on the
 gateway itself and never needs the internet.
