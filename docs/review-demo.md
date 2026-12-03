@@ -6,10 +6,9 @@ About 8–10 minutes. Practise once end to end the day before.
 
 1. Fill the tank, put the soil sensor in a pot of **dry** soil, keep a glass of water nearby.
 2. Plug the receiver (or the node, if LoRa hasn't arrived) into the laptop.
-3. Start the gateway:
+3. Start the gateway from the repository folder:
    ```powershell
-   cd gateway
-   .venv\Scripts\python -m neermithran
+   .\start.ps1
    ```
 4. Open http://localhost:8000 → Settings → Node link → pick the COM port → Apply.
 5. Check: node online, soil and tank values sensible, weather shows "Live forecast".
