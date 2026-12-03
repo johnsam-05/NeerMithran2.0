@@ -1,5 +1,6 @@
 import { CloudRain, Droplets, Gauge, Hand, Power, Sprout, Waves } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api, type Zone } from "../api";
 import { pct, signed, SOURCE_LABEL } from "../format";
 import { useStore } from "../store";
@@ -117,6 +118,14 @@ export function ZoneCard({ zone }: { zone: Zone }) {
             <div className="row small" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
               <StatusIcon tone={d.level ?? "info"} />
               <span>{d.reason}</span>
+            </div>
+          )}
+          {pumpNode && pumpNode.capabilities.includes("TANK") && !pumpNode.tank_height_cm && (
+            <div style={{ marginTop: 10 }}>
+              <Notice tone="warning">
+                Tank height is not set, so tank level and dry-run protection are off.{" "}
+                <Link to={`/nodes?edit=${encodeURIComponent(pumpNode.id)}`}>Set it on the node page</Link>.
+              </Notice>
             </div>
           )}
           {d.error && (
