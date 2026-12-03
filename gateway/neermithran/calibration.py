@@ -7,7 +7,7 @@ def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
-def soil_percent(raw: int | None, dry_raw: int, wet_raw: int) -> float | None:
+def soil_percent(raw: float | None, dry_raw: int, wet_raw: int) -> float | None:
     """Map a raw ADC soil reading to 0-100 %.
 
     Works whichever way the sensor runs (most read *lower* when wetter).
