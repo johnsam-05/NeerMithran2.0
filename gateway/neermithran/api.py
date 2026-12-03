@@ -94,6 +94,13 @@ class RoleChange(BaseModel):
     role: str
 
 
+class TelegramUpdate(BaseModel):
+    token: str | None = Field(None, max_length=100)
+    enabled: bool | None = None
+    ai_key: str | None = Field(None, max_length=300)
+    ai_enabled: bool | None = None
+
+
 class Prefs(BaseModel):
     mode: str | None = Field(None, pattern="^(simple|advanced)$")
     lang: str | None = Field(None, pattern="^(en|ta)$")
@@ -343,8 +350,9 @@ def create_app(gateway: Gateway) -> FastAPI:
         gateway.delete_zone(zone_id)
 
     @app.post("/api/zones/{zone_id}/pump")
-    async def pump(zone_id: str, body: PumpRequest):
-        zone = await gateway.manual_pump(zone_id, body.on, body.minutes)
+    async def pump(zone_id: str, body: PumpRequest, request: Request):
+        user = current_user(request)
+        zone = await gateway.manual_pump(zone_id, body.on, body.minutes, by=user.display_name if user else None)
         return zone or not_found("zone")
 
     @app.get("/api/crops")
@@ -418,6 +426,45 @@ def create_app(gateway: Gateway) -> FastAPI:
     @app.get("/api/link/log")
     async def link_log():
         return gateway.link.log_lines
+
+    # ---- telegram bot -------------------------------------------------------------
+    bot = gateway.telegram
+
+    @app.get("/api/telegram")
+    async def telegram_settings():
+        return bot.public_settings()
+
+    @app.put("/api/telegram")
+    async def telegram_update(body: TelegramUpdate):
+        try:
+            return await bot.configure(**body.model_dump())
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/telegram/me")
+    async def telegram_me(request: Request):
+        user = current_user(request)
+        return {
+            "enabled": bot.settings()["enabled"],
+            "connected": bot.connected,
+            "bot_username": bot.bot_username,
+            "chats": [bot._chat_view(c) for c in gateway.db.list_chats(user.username)],
+        }
+
+    @app.post("/api/telegram/link-code")
+    async def telegram_link_code(request: Request):
+        if not bot.running:
+            raise HTTPException(409, "The Telegram bot is not switched on. Ask the admin to set it up in Settings.")
+        return bot.create_link_code(current_user(request).username)
+
+    @app.delete("/api/telegram/chats/{chat_id}", status_code=204)
+    async def telegram_unlink(chat_id: int, request: Request):
+        user = current_user(request)
+        chat = gateway.db.get_chat(chat_id) or not_found("chat")
+        if chat["username"] != user.username and not user.is_admin:
+            raise HTTPException(403, "That chat belongs to another account.")
+        gateway.db.unlink_chat(chat_id)
+        await bot.send(chat_id, "This chat was disconnected from the farm in the dashboard.")
 
     # ---- live updates -----------------------------------------------------------
     @app.websocket("/ws")

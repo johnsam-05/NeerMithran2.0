@@ -20,6 +20,9 @@
 ## Phase 3 — Fully offline intelligence
 - [x] ML model trained on historical weather (Open-Meteo archive) + local sensors
 - [x] Water-saved report: timer vs fixed vs dynamic threshold
+- [x] Dashboard login with admin and user accounts
+- [x] Simple view for older users (English and Tamil)
+- [x] Telegram bot: status, pump control, alerts, optional AI helper
 - [ ] BMP280 pressure sensor for local rain prediction
 - [ ] DS3231 RTC for correct time without internet
 - [ ] GSM (SMS) alerts without internet

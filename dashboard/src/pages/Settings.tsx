@@ -5,6 +5,7 @@ import { Notice } from "../components/ui";
 import { useAuth } from "../auth";
 import { useStore } from "../store";
 import { AccountSettings, MyAccount } from "./Accounts";
+import { MyTelegramCard, TelegramSettings } from "./Telegram";
 
 type Msg = { tone: "info" | "critical"; text: string } | null;
 
@@ -319,7 +320,10 @@ export function Settings() {
   if (!isAdmin) {
     return (
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", alignItems: "start" }}>
-        <MyAccount />
+        <div className="stack">
+          <MyAccount />
+          <MyTelegramCard />
+        </div>
         <Notice tone="info">Farm settings, nodes and accounts can only be changed by an admin.</Notice>
       </div>
     );
@@ -329,11 +333,13 @@ export function Settings() {
       <div className="stack">
         <LocationSettings />
         <LinkSettings />
+        <TelegramSettings />
         <MyAccount />
       </div>
       <div className="stack">
         <ZoneSettings />
         <AccountSettings />
+        <MyTelegramCard />
       </div>
     </div>
   );

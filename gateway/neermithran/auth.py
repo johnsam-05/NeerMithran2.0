@@ -220,6 +220,8 @@ USER_WRITES = [
     ("POST", re.compile(r"^/api/auth/logout$")),
     ("PUT", re.compile(r"^/api/auth/password$")),
     ("PUT", re.compile(r"^/api/auth/prefs$")),
+    ("POST", re.compile(r"^/api/telegram/link-code$")),
+    ("DELETE", re.compile(r"^/api/telegram/chats/-?\d+$")),  # the route checks it's your own chat
 ]
 
 
@@ -227,7 +229,7 @@ def required_role(method: str, path: str) -> str | None:
     """None = public, "user" = any account, "admin" = admins only."""
     if (method, path) in PUBLIC:
         return None
-    if path.startswith("/api/users"):
+    if path.startswith("/api/users") or path == "/api/telegram":
         return "admin"
     if method in ("GET", "HEAD", "OPTIONS"):
         return "user"
