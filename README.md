@@ -27,6 +27,15 @@ working without internet.
 
 Requirements: Python 3.11+, Node.js 20+, arduino-cli.
 
+Easiest: from the repository folder run
+
+```powershell
+.\start.ps1
+```
+
+It sets up everything missing on the first run, starts the gateway and opens
+the dashboard. The manual steps are:
+
 ```powershell
 cd gateway
 python -m venv .venv

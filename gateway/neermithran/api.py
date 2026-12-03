@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import re
 import time
 from contextlib import asynccontextmanager
@@ -9,7 +11,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -133,6 +135,25 @@ def create_app(gateway: Gateway) -> FastAPI:
         if not gateway.db.get_node(node_id):
             not_found("node")
         return gateway.db.readings_since(node_id, time.time() - hours * 3600)
+
+    @app.get("/api/nodes/{node_id}/readings.csv")
+    async def readings_csv(node_id: str, hours: float = Query(24, gt=0, le=24 * 365)):
+        if not gateway.db.get_node(node_id):
+            not_found("node")
+        rows = gateway.db.readings_since(node_id, time.time() - hours * 3600, max_points=10**9)
+        columns = ["time", "soil_raw", "soil_pct", "temperature", "humidity", "distance_cm", "tank_pct", "pump", "faults"]
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(columns)
+        for r in rows:
+            stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(r["ts"]))
+            writer.writerow([stamp, *(r[c] for c in columns[1:])])
+        filename = f"neermithran-{node_id}-{time.strftime('%Y%m%d-%H%M')}.csv"
+        return PlainTextResponse(
+            out.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     # ---- zones ------------------------------------------------------------------
     @app.get("/api/zones")

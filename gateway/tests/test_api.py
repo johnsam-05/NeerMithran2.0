@@ -104,3 +104,14 @@ def test_stop_keeps_manual_off(client):
     client.post("/api/zones/SIM/pump", json={"on": False})
     time.sleep(0.4)
     assert next(z for z in client.get("/api/zones").json() if z["id"] == "SIM")["mode"] == "manual"
+
+
+def test_readings_csv_export(client):
+    wait_for(lambda: client.get("/api/nodes/SIM-L1/readings").json())
+    resp = client.get("/api/nodes/SIM-L1/readings.csv?hours=1")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/csv")
+    lines = resp.text.strip().splitlines()
+    assert lines[0].startswith("time,soil_raw,soil_pct")
+    assert len(lines) >= 2
+    assert client.get("/api/nodes/NOPE/readings.csv").status_code == 404
