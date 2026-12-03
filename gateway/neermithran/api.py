@@ -96,6 +96,7 @@ class RoleChange(BaseModel):
 
 class Prefs(BaseModel):
     mode: str | None = Field(None, pattern="^(simple|advanced)$")
+    lang: str | None = Field(None, pattern="^(en|ta)$")
 
 
 def create_app(gateway: Gateway) -> FastAPI:
