@@ -229,6 +229,40 @@ export interface AuthStatus {
   user: User | null;
 }
 
+export interface TelegramChat {
+  chat_id: number;
+  username: string;
+  name: string | null;
+  alerts: boolean;
+  linked_at: number;
+}
+
+export interface TelegramSettings {
+  enabled: boolean;
+  has_token: boolean;
+  token_hint: string | null;
+  running: boolean;
+  connected: boolean;
+  bot_username: string | null;
+  last_error: string | null;
+  ai: {
+    enabled: boolean;
+    has_key: boolean;
+    key_hint: string | null;
+    uses_env_key: boolean;
+    sdk_installed: boolean;
+    model: string;
+  };
+  chats: TelegramChat[];
+}
+
+export interface MyTelegram {
+  enabled: boolean;
+  connected: boolean;
+  bot_username: string | null;
+  chats: TelegramChat[];
+}
+
 export class ApiError extends Error {
   constructor(message: string, readonly status = 0) {
     super(message);
@@ -298,6 +332,13 @@ export const api = {
     request<void>("PUT", `/api/users/${encodeURIComponent(username)}/password`, { password }),
   setRole: (username: string, role: Role) =>
     request<User>("PUT", `/api/users/${encodeURIComponent(username)}/role`, { role }),
+  telegram: () => request<TelegramSettings>("GET", "/api/telegram"),
+  setTelegram: (changes: { token?: string; enabled?: boolean; ai_key?: string; ai_enabled?: boolean }) =>
+    request<TelegramSettings>("PUT", "/api/telegram", changes),
+  myTelegram: () => request<MyTelegram>("GET", "/api/telegram/me"),
+  telegramLinkCode: () =>
+    request<{ code: string; expires_in: number; bot_username: string | null }>("POST", "/api/telegram/link-code"),
+  unlinkTelegram: (chatId: number) => request<void>("DELETE", `/api/telegram/chats/${chatId}`),
   insightsStatus: () => request<InsightsStatus>("GET", "/api/insights/status"),
   updateInsights: () => request<InsightsStatus>("POST", "/api/insights/update"),
   waterReport: (zone: string, months: number, acres: number) =>
