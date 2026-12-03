@@ -57,7 +57,10 @@ One Python process (FastAPI) that:
 - stores every reading and every forecast in SQLite;
 - downloads tomorrow's forecast (temperature, rain, evapotranspiration);
 - computes each zone's **dynamic threshold** and decides on the pump;
-- serves the dashboard and pushes live updates over WebSocket.
+- serves the dashboard and pushes live updates over WebSocket;
+- checks every API call against the logged-in account (admin or user);
+- runs the Telegram bot: status and pump commands, and warnings pushed to
+  linked phones (see [telegram.md](telegram.md)).
 
 ### Dynamic threshold
 
