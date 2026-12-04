@@ -16,6 +16,7 @@ from .calibration import dry_cutoff_distance, soil_percent, tank_percent
 from .config import DEFAULT_LINK, DEFAULT_LOCATION, Config
 from .controller import COOLDOWN_S, LEASE_S, ZoneInputs, decide, needs_lease_renewal
 from .db import Database
+from .demo import Demo
 from .link import CommandRejected, LinkManager, SerialTransport, Transport
 from .protocol import Frame
 from .auth import Auth
@@ -83,6 +84,7 @@ class Gateway:
         self.link = LinkManager(self.on_frame, self.on_link_down)
         self.insights = Insights(self.db, self.location, lambda level, msg: self.event(level, "weather", msg))
         self.weather = WeatherService(self.db, self.location, self.insights.predict_tomorrow)
+        self.demo = Demo(self)
         self.zones: dict[str, ZoneRuntime] = {}
         self.online: dict[str, bool] = {}
         self.last_faults: dict[str, int] = {}
@@ -106,6 +108,7 @@ class Gateway:
         for task in self._tasks:
             task.cancel()
         await self.telegram.stop()
+        self.demo.shutdown()
         self.link.stop()
         self.db.close()
 
@@ -175,6 +178,8 @@ class Gateway:
 
     # ---- events / publishing ------------------------------------------------------
     def event(self, level: str, kind: str, message: str, node_id=None, zone_id=None) -> None:
+        if self.demo.active:
+            message = f"[DEMO] {message}"
         record = self.db.add_event(level, kind, message, node_id, zone_id)
         log.info("[%s] %s", level, message)
         self.hub.publish("event", record)
@@ -191,7 +196,7 @@ class Gateway:
             "link": self.link_settings(),
             "frames_in": self.link.frames_in,
             "frames_bad": self.link.frames_bad,
-            "internet": self.weather.online,
+            "internet": self.weather.online and not self.demo.blackout,
             "location": self.location(),
         }
 
@@ -294,6 +299,8 @@ class Gateway:
     def on_frame(self, frame: Frame, transport: Transport) -> None:
         simulated = transport.name == "simulator"
         node = self.db.get_node(frame.node)
+        if self.demo.drops_frames_from(node):
+            return  # demo "field unit failure": behave as if nothing arrived
         if node is None:
             node = self.db.create_node(frame.node, simulated=simulated)
             if simulated:
@@ -358,6 +365,14 @@ class Gateway:
             "pump": pump,
             "faults": faults,
         }
+        if self.demo.active and not node["simulated"]:
+            # Demo mode drives real hardware with a virtual environment.
+            virtual_soil = self.demo.soil_for(node["zone_id"])
+            if virtual_soil is not None and soil_raw is not None:
+                reading["soil_pct"] = round(virtual_soil, 1)
+            tank = self.demo.tank_override()
+            if tank is not None and "TANK" in (node["capabilities"] or "").split("+"):
+                reading["tank_pct"] = tank
         saved = self.db.add_reading(reading)
         self.hub.publish("reading", saved)
 
@@ -445,8 +460,18 @@ class Gateway:
         return self.zone_view(self.db.get_zone(zone_id))  # type: ignore[arg-type]
 
     # ---- control loop -----------------------------------------------------------------
+    def weather_snapshot(self) -> dict:
+        """The weather every decision uses: the real one, or demo mode's."""
+        real = self.weather.snapshot()
+        return self.demo.weather(real) if self.demo.active else real
+
+    async def control_all(self) -> None:
+        weather = self.weather_snapshot()
+        for zone in self.db.list_zones():
+            await self.control_zone(zone["id"], weather)
+
     def threshold_for(self, zone: dict, weather: dict | None = None):
-        weather = weather or self.weather.snapshot()
+        weather = weather or self.weather_snapshot()
         base = base_for(zone["crop"], zone["base_override"])
         return compute_threshold(base, weather.get("tomorrow"), weather["source"], today=weather.get("today"))
 
@@ -483,6 +508,11 @@ class Gateway:
                     tank_pct = reading["tank_pct"]
 
         soil = round(sum(soil_values) / len(soil_values), 1) if soil_values else None
+        virtual_soil = self.demo.soil_for(zone_id)
+        if virtual_soil is not None and soil is not None:
+            soil = round(virtual_soil, 1)
+        if self.demo.tank_override() is not None and pump_node is not None and not pump_node["simulated"]:
+            tank_pct = self.demo.tank_override()
         inputs = ZoneInputs(
             mode=zone["mode"],
             now=now,
@@ -566,9 +596,7 @@ class Gateway:
         while True:
             await asyncio.sleep(self.config.control_interval_s)
             try:
-                weather = self.weather.snapshot()
-                for zone in self.db.list_zones():
-                    await self.control_zone(zone["id"], weather)
+                await self.control_all()
             except Exception:  # keep the loop alive no matter what
                 log.exception("control loop error")
 
@@ -587,6 +615,7 @@ class Gateway:
             }
             level = "info" if snap["source"] == "live" else "warning"
             self.event(level, "weather", f"Weather source: {labels[snap['source']]}")
+        snap = self.weather_snapshot()
         self.hub.publish("weather", snap)
         self.publish_status()
         return snap
@@ -604,6 +633,24 @@ class Gateway:
             await asyncio.sleep(delay)
 
     # ---- liveness ------------------------------------------------------------------------
+    def fail_real_nodes(self, reason: str) -> None:
+        """Demo: every real node goes offline now (its frames are being ignored)."""
+        for node in self.db.list_nodes():
+            if node["simulated"] or not self.online.get(node["id"]):
+                continue
+            self.online[node["id"]] = False
+            if node["zone_id"]:
+                runtime = self.zone_runtime(node["zone_id"])
+                if "PUMP" in (node["capabilities"] or "").split("+"):
+                    # Nothing renews the pump's lease now, so the node stops it within 60 s.
+                    runtime.pump_on = False
+                    runtime.lease_until = 0.0
+                    runtime.run_started = None
+            level = "warning" if node["registered"] else "info"
+            self.event(level, "node", f"Node {node['name']} went offline ({reason})", node["id"], node["zone_id"])
+            self.publish_node(node["id"])
+        self.publish_status()
+
     def on_link_down(self, link_name: str, node_ids: list[str]) -> None:
         """The USB/LoRa link was unplugged: its nodes are offline right away."""
         for node_id in node_ids:

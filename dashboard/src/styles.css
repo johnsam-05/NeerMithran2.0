@@ -1223,3 +1223,55 @@ select {
   user-select: all;
   width: fit-content;
 }
+
+/* ---- demo mode ------------------------------------------------------------- */
+.demo-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: #fff4d6;
+  color: #5c3d00;
+  border: 1px solid #f2c94c;
+  font-size: 14px;
+}
+.demo-banner > div { flex: 1; min-width: 0; }
+.demo-banner .btn { flex: none; background: #5c3d00; color: #fff4d6; border-color: #5c3d00; }
+.demo-banner .btn:hover { background: #7a5200; }
+.count.demo-count { background: #f2c94c; color: #5c3d00; }
+.demo-scenarios {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+.demo-scenario {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+.demo-scenario:hover { border-color: var(--brand); }
+.demo-scenario.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+.demo-grid { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-items: start; }
+.demo-slider { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.demo-slider input[type="range"] { width: 100%; accent-color: var(--brand); }
+.demo-zone { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.demo-pump { font-size: 13px; font-weight: 600; padding: 2px 10px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); }
+.demo-pump.on { background: var(--water); color: #fff; }
+.demo-soil { display: flex; align-items: center; gap: 14px; }
+.demo-soil-value { font-size: 34px; font-weight: 700; min-width: 74px; font-variant-numeric: tabular-nums; }
+.demo-soil-value small { font-size: 16px; font-weight: 500; margin-left: 2px; }
+.demo-soil-bar { position: relative; flex: 1; height: 12px; border-radius: 99px; background: var(--surface-2); }
+.demo-soil-bar .fill { height: 100%; border-radius: 99px; background: var(--water); transition: width 0.6s ease; }
+.demo-soil-bar .mark { position: absolute; top: -4px; width: 2px; height: 20px; border-radius: 1px; }
+.demo-soil-bar .mark.start { background: var(--warning); }
+.demo-soil-bar .mark.stop { background: var(--good); }

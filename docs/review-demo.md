@@ -29,6 +29,32 @@ About 8–10 minutes. Practise once end to end the day before.
 | 9 | Carry the node across the room (LoRa) | Readings keep coming, no cable. |
 | 10 | Roadmap ([roadmap.md](roadmap.md)) | Raspberry Pi gateway, separate land/water nodes with valves, ML forecast for long offline periods, BMP280, RTC, GSM alerts. |
 
+## Demo mode (scenarios on cue)
+
+The weather won't change during the review, so **Demo** (Full view, admins
+only) makes the environment up while the real node, relay and pump react.
+Fields with a real node use a **virtual soil** that dries with the heat, gets
+wetter in rain and rises while the real pump runs. A yellow DEMO banner shows
+on every screen and Telegram alerts start with `[DEMO]`.
+
+Still protected: the node's own dry-tank cut-off and the maximum run time.
+Keep the pump in water and the ultrasonic sensor aimed at the water.
+
+Suggested story (set time speed to ×20 so each step takes seconds):
+
+| # | Do | What happens | Say |
+|---|---|---|---|
+| 1 | **Start demo**, scenario *Normal*, soil 45 % | Threshold at the crop level, pump off | Baseline. |
+| 2 | Scenario **Hot summer** | Threshold rises (evaporation +10); the soil dries; the **real pump starts**, stops at the stop level | Hot, dry tomorrow → water earlier. |
+| 3 | Scenario **Heavy rain tomorrow**, soil 20 % | Threshold drops to 15 %; the pump stays off even though the soil is dry | We don't water before rain. |
+| 4 | Scenario **Raining now** | Virtual soil rises without the pump | Rain does the job. |
+| 5 | Internet: **Saved forecast** → **Offline prediction** → **No forecast** | Status chip goes offline; the ML model predicts tomorrow; then the crop's fixed level | Watering never needed the internet. |
+| 6 | Faults: **Empty the tank** | Pump blocked, critical alert (also on Telegram) | Protects the pump from running dry. |
+| 7 | Faults: **Make it fail**, then **Bring it back** | Node offline, alert, the pump stops itself within 60 s | Pump commands are leases. |
+| 8 | **End demo** | Real weather and sensors are back | |
+
+The weather sliders fine-tune any scenario (temperature, humidity, rain tomorrow and its chance, rain now).
+
 ## If something goes wrong
 
 | Problem | Fix |

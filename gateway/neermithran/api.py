@@ -101,6 +101,24 @@ class TelegramUpdate(BaseModel):
     ai_enabled: bool | None = None
 
 
+class DemoUpdate(BaseModel):
+    active: bool | None = None
+    scenario: str | None = Field(None, max_length=20)
+    temp_max: float | None = Field(None, ge=10, le=50)
+    temp_min: float | None = Field(None, ge=0, le=40)
+    humidity: float | None = Field(None, ge=5, le=100)
+    rain_today: float | None = Field(None, ge=0, le=200)
+    rain_tomorrow: float | None = Field(None, ge=0, le=200)
+    rain_prob: float | None = Field(None, ge=0, le=100)
+    rain_now: float | None = Field(None, ge=0, le=50)
+    blackout: str | None = Field(None, pattern="^(off|cached|predicted|static)$")
+    tank_pct: float | None = Field(None, ge=0, le=100)
+    tank_real: bool | None = None
+    node_down: bool | None = None
+    speed: int | None = None
+    soil: dict[str, float] | None = None
+
+
 class Prefs(BaseModel):
     mode: str | None = Field(None, pattern="^(simple|advanced)$")
     lang: str | None = Field(None, pattern="^(en|ta)$")
@@ -247,11 +265,12 @@ def create_app(gateway: Gateway) -> FastAPI:
     async def overview():
         return {
             "status": gateway.status(),
-            "weather": gateway.weather.snapshot(),
+            "weather": gateway.weather_snapshot(),
             "zones": gateway.zone_list(),
             "nodes": gateway.nodes(),
             "events": gateway.db.recent_events(50),
             "crops": CROPS,
+            "demo": gateway.demo.view(),
         }
 
     # ---- nodes ------------------------------------------------------------------
@@ -362,7 +381,7 @@ def create_app(gateway: Gateway) -> FastAPI:
     # ---- weather & settings -----------------------------------------------------
     @app.get("/api/weather")
     async def weather():
-        return gateway.weather.snapshot()
+        return gateway.weather_snapshot()
 
     @app.post("/api/weather/refresh")
     async def refresh_weather():
@@ -426,6 +445,18 @@ def create_app(gateway: Gateway) -> FastAPI:
     @app.get("/api/link/log")
     async def link_log():
         return gateway.link.log_lines
+
+    # ---- demo mode ----------------------------------------------------------------
+    @app.get("/api/demo")
+    async def demo_state():
+        return gateway.demo.view()
+
+    @app.put("/api/demo")
+    async def demo_update(body: DemoUpdate):
+        try:
+            return gateway.demo.update(body.model_dump(exclude_none=True))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     # ---- telegram bot -------------------------------------------------------------
     bot = gateway.telegram
