@@ -1,11 +1,13 @@
-import { Activity as ActivityIcon, Cpu, Droplets, Eye, LayoutDashboard, LogOut, MapPin, Settings as SettingsIcon } from "lucide-react";
+import { Activity as ActivityIcon, Cpu, Droplets, Eye, FlaskConical, LayoutDashboard, LogOut, MapPin, Settings as SettingsIcon } from "lucide-react";
 import { api, type Mode } from "./api";
 import { useAuth } from "./auth";
 import { SimpleView } from "./SimpleView";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { Chip, Notice } from "./components/ui";
+import { DemoBanner } from "./components/DemoBanner";
 import { SOURCE_LABEL } from "./format";
 import { Activity } from "./pages/Activity";
+import { Demo } from "./pages/Demo";
 import { Insights } from "./pages/Insights";
 import { Nodes } from "./pages/Nodes";
 import { Overview } from "./pages/Overview";
@@ -18,6 +20,7 @@ const TITLES: Record<string, string> = {
   "/settings": "Settings",
   "/activity": "Activity",
   "/insights": "Water & forecast insights",
+  "/demo": "Demo mode",
 };
 
 function StatusChips() {
@@ -71,7 +74,8 @@ function UserBox({ onSimple }: { onSimple: () => void }) {
 }
 
 export function App() {
-  const { loaded, error, nodes, status } = useStore();
+  const { loaded, error, nodes, status, demo } = useStore();
+  const { isAdmin } = useAuth();
   const pending = Object.values(nodes).filter((n) => !n.registered).length;
   const path = useLocation().pathname;
   const [mode, setMode] = useMode();
@@ -104,6 +108,11 @@ export function App() {
           <NavLink to="/activity">
             <ActivityIcon size={17} /> Activity
           </NavLink>
+          {isAdmin && (
+            <NavLink to="/demo">
+              <FlaskConical size={17} /> Demo {demo?.active && <span className="count demo-count">ON</span>}
+            </NavLink>
+          )}
           <NavLink to="/settings">
             <SettingsIcon size={17} /> Settings
           </NavLink>
@@ -124,6 +133,7 @@ export function App() {
           </div>
           <StatusChips />
         </header>
+        <DemoBanner />
 
         {!loaded ? (
           <div className="loading">
@@ -142,6 +152,7 @@ export function App() {
             <Route path="/insights" element={<Insights />} />
             <Route path="/activity" element={<Activity />} />
             <Route path="/settings" element={<Settings />} />
+            {isAdmin && <Route path="/demo" element={<Demo />} />}
             <Route path="*" element={<Overview />} />
           </Routes>
         )}

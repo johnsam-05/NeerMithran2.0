@@ -101,6 +101,7 @@ export interface Location {
 }
 
 export interface Weather {
+  demo?: boolean;
   source: WeatherSource;
   online: boolean;
   last_error: string | null;
@@ -203,6 +204,48 @@ export interface GatewayEvent {
 
 export type Crops = Record<string, { label: string; base: number }>;
 
+export type BlackoutStage = "off" | "cached" | "predicted" | "static";
+
+export interface DemoState {
+  active: boolean;
+  scenario: string;
+  label: string;
+  temp_max: number;
+  temp_min: number;
+  humidity: number;
+  rain_today: number;
+  rain_tomorrow: number;
+  rain_prob: number;
+  rain_now: number;
+  condition: string;
+  blackout: BlackoutStage;
+  tank_pct: number | null;
+  node_down: boolean;
+  speed: number;
+  soil: Record<string, number>;
+  started_at: number | null;
+  et0: number;
+  zones: { id: string; name: string; soil: number }[];
+  scenarios: { id: string; label: string; summary: string }[];
+  speeds: number[];
+}
+
+export type DemoChange = Partial<{
+  active: boolean;
+  scenario: string;
+  temp_max: number;
+  humidity: number;
+  rain_tomorrow: number;
+  rain_prob: number;
+  rain_now: number;
+  blackout: BlackoutStage;
+  tank_pct: number;
+  tank_real: boolean;
+  node_down: boolean;
+  speed: number;
+  soil: Record<string, number>;
+}>;
+
 export interface Overview {
   status: Status;
   weather: Weather;
@@ -210,6 +253,7 @@ export interface Overview {
   nodes: Node[];
   events: GatewayEvent[];
   crops: Crops;
+  demo: DemoState;
 }
 
 export type Role = "admin" | "user";
@@ -339,6 +383,8 @@ export const api = {
   telegramLinkCode: () =>
     request<{ code: string; expires_in: number; bot_username: string | null }>("POST", "/api/telegram/link-code"),
   unlinkTelegram: (chatId: number) => request<void>("DELETE", `/api/telegram/chats/${chatId}`),
+  demo: () => request<DemoState>("GET", "/api/demo"),
+  setDemo: (changes: DemoChange) => request<DemoState>("PUT", "/api/demo", changes),
   insightsStatus: () => request<InsightsStatus>("GET", "/api/insights/status"),
   updateInsights: () => request<InsightsStatus>("POST", "/api/insights/update"),
   waterReport: (zone: string, months: number, acres: number) =>
