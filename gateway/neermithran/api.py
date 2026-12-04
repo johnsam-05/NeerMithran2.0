@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .auth import ROLES, SESSION_COOKIE, SESSION_DAYS, AuthError, User, required_role
+from . import lora
 from .link import available_ports
 from .service import Gateway
 from .threshold import CROPS, base_for
@@ -445,6 +446,28 @@ def create_app(gateway: Gateway) -> FastAPI:
     @app.get("/api/link/log")
     async def link_log():
         return gateway.link.log_lines
+
+    # ---- network health & capacity planner ---------------------------------------
+    @app.get("/api/network")
+    async def network():
+        return gateway.network()
+
+    @app.post("/api/network/reset", status_code=204)
+    async def network_reset():
+        gateway.link.stats.reset()
+
+    @app.get("/api/network/plan")
+    async def network_plan(
+        sf: int = Query(9, ge=7, le=11),
+        bw: int = Query(125),
+        cr: int = Query(1, ge=1, le=4),
+        payload: int = Query(60, ge=5, le=255),
+        interval: float = Query(300, ge=5, le=86400),
+        nodes: int = Query(20, ge=1, le=5000),
+    ):
+        if bw not in lora.BANDWIDTHS_KHZ:
+            raise HTTPException(400, "bandwidth must be 125, 250 or 500 kHz")
+        return lora.plan(sf, bw, cr, payload, interval, nodes)
 
     # ---- demo mode ----------------------------------------------------------------
     @app.get("/api/demo")

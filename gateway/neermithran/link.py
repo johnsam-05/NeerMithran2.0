@@ -18,6 +18,7 @@ import serial
 from serial.tools import list_ports
 
 from . import protocol
+from .netstats import LinkStats
 from .protocol import Frame, ProtocolError, SeqCounter
 
 log = logging.getLogger(__name__)
@@ -162,6 +163,7 @@ class LinkManager:
         self.frames_in = 0
         self.frames_bad = 0
         self.log_lines: list[str] = []
+        self.stats = LinkStats()
 
     # ---- transports -------------------------------------------------------
     def attach(self, transport: Transport) -> None:
@@ -205,6 +207,7 @@ class LinkManager:
             return
         self.frames_in += 1
         self.routes[frame.node] = transport.name
+        self.stats.on_frame(frame.node, frame.seq, len(line.strip()) + 1, transport.name, time.time())
 
         if frame.type == protocol.ACK:
             ref = frame.get_int("REF")
@@ -243,6 +246,8 @@ class LinkManager:
         line = protocol.encode(Frame(ftype, node, seq, {k: str(v) for k, v in fields.items()}))
         future: asyncio.Future = loop.create_future()
         self._pending[seq] = _Pending(node, future)
+        started = time.monotonic()
+        attempt = 0
         try:
             for attempt in range(1, self.RETRIES + 1):
                 self._transport_for(node).send(line)
@@ -251,9 +256,13 @@ class LinkManager:
                 except asyncio.TimeoutError:
                     log.info("no ACK from %s for seq %d (attempt %d)", node, seq, attempt)
                     continue
+                elapsed = time.monotonic() - started
                 if ack.fields.get("OK") != "1":
+                    self.stats.on_command(node, attempt, "rejected", elapsed)
                     raise CommandRejected(node, ack.fields.get("ERR", "?"))
+                self.stats.on_command(node, attempt, "confirmed", elapsed)
                 return ack
+            self.stats.on_command(node, attempt, "failed", time.monotonic() - started)
             raise TimeoutError(f"{node} did not acknowledge {ftype}")
         finally:
             self._pending.pop(seq, None)

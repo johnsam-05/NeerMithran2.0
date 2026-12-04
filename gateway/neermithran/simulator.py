@@ -199,9 +199,9 @@ class SimulatorTransport:
 
     def send(self, line: str) -> None:
         loop = asyncio.get_running_loop()
-        for reply in self.field.handle(line):
-            # Small delay, like a real radio round-trip.
-            loop.call_later(0.05, self._emit, reply)
+        for i, reply in enumerate(self.field.handle(line)):
+            # Small delay, like a real radio round-trip; replies keep their order.
+            loop.call_later(0.05 + 0.01 * i, self._emit, reply)
 
     def status(self) -> dict:
         return {

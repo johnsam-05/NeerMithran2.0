@@ -246,6 +246,61 @@ export type DemoChange = Partial<{
   soil: Record<string, number>;
 }>;
 
+export interface NodeLinkStats {
+  node_id: string;
+  name: string;
+  simulated: boolean;
+  online: boolean;
+  via: string;
+  report_interval_s: number | null;
+  first_heard: number;
+  last_heard: number;
+  received: number;
+  missed: number;
+  duplicates: number;
+  restarts: number;
+  delivery_pct: number | null;
+  hour_received: number;
+  hour_missed: number;
+  hour_delivery_pct: number | null;
+  avg_frame_bytes: number | null;
+  commands: number;
+  confirmed: number;
+  rejected: number;
+  failed: number;
+  retries: number;
+  confirm_ms_median: number | null;
+  confirm_ms_max: number | null;
+}
+
+export interface NetworkHealth {
+  since: number | null;
+  nodes: NodeLinkStats[];
+  frames_in: number;
+  frames_bad: number;
+  avg_frame_bytes: number | null;
+}
+
+export interface PlanInputs {
+  sf: number;
+  bw_khz: number;
+  cr: number;
+  payload_bytes: number;
+  interval_s: number;
+  nodes: number;
+}
+
+export interface NetworkPlan {
+  inputs: PlanInputs;
+  bit_rate_bps: number;
+  airtime_ms: number;
+  node_busy_pct: number;
+  channel_load_pct: number;
+  delivery_pct: number;
+  max_nodes: Record<"99" | "95" | "90", number>;
+  curve: { nodes: number; delivery_pct: number }[];
+}
+
 export interface Overview {
   status: Status;
   weather: Weather;
@@ -387,6 +442,13 @@ export const api = {
   setDemo: (changes: DemoChange) => request<DemoState>("PUT", "/api/demo", changes),
   insightsStatus: () => request<InsightsStatus>("GET", "/api/insights/status"),
   updateInsights: () => request<InsightsStatus>("POST", "/api/insights/update"),
+  network: () => request<NetworkHealth>("GET", "/api/network"),
+  resetNetwork: () => request<void>("POST", "/api/network/reset"),
+  networkPlan: (p: { sf: number; bw: number; payload: number; interval: number; nodes: number }) =>
+    request<NetworkPlan>(
+      "GET",
+      `/api/network/plan?sf=${p.sf}&bw=${p.bw}&payload=${p.payload}&interval=${p.interval}&nodes=${p.nodes}`,
+    ),
   waterReport: (zone: string, months: number, acres: number) =>
     request<WaterReport>("GET", `/api/insights/water?zone=${encodeURIComponent(zone)}&months=${months}&acres=${acres}`),
 };
