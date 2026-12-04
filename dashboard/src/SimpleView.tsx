@@ -4,6 +4,7 @@
 import { CloudRain, Droplets, LogOut, Power, Settings2, Square, Sun, ThermometerSun, TriangleAlert, Waves } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, type Lang, type Zone } from "./api";
+import { DemoBanner } from "./components/DemoBanner";
 import { useAuth } from "./auth";
 import { useStore } from "./store";
 
@@ -286,6 +287,7 @@ export function SimpleView({ onAdvanced }: { onAdvanced: () => void }) {
       </header>
 
       <main className="simple-main">
+        <DemoBanner lang={lang} />
         <p className="simple-hello">
           {t.hello}, {user.display_name}
         </p>

@@ -17,6 +17,9 @@ working without internet.
   optional AI helper that answers questions in plain words.
 - **Insights**: water saved vs a timer and a fixed threshold, replayed on
   years of real weather for the farm, and an offline forecast model.
+- **Demo mode**: admins control the weather, internet, tank and node
+  failures to show any scenario on cue, while the real node and pump react.
+  Fields with real nodes use a virtual soil; every screen says DEMO.
 
 - [Architecture](docs/architecture.md)
 - [Link protocol](docs/protocol.md)

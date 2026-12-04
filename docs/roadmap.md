@@ -7,6 +7,7 @@
 - [x] Dashboard: live data, node management, settings, pump control
 - [x] Node simulator for testing and scale demos
 - [x] LoRa receiver firmware (Ebyte E220-900T22D)
+- [x] Demo mode: controlled weather, blackout and faults driving the real pump
 - [ ] Wire and test the demo node on real hardware
 - [ ] Switch the demo node to LoRa when the modules arrive
 

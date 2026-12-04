@@ -1,7 +1,7 @@
 // Live gateway state: loaded once over HTTP, then kept current over WebSocket.
 
 import { createContext, useCallback, useContext, useEffect, useReducer, useRef, type ReactNode } from "react";
-import { api, type Crops, type GatewayEvent, type Node, type Reading, type Status, type Weather, type Zone } from "./api";
+import { api, type Crops, type DemoState, type GatewayEvent, type Node, type Reading, type Status, type Weather, type Zone } from "./api";
 
 interface State {
   loaded: boolean;
@@ -13,6 +13,7 @@ interface State {
   nodes: Record<string, Node>;
   events: GatewayEvent[];
   crops: Crops;
+  demo: DemoState | null;
 }
 
 type Action =
@@ -26,7 +27,8 @@ type Action =
   | { type: "node"; data: Node }
   | { type: "node_deleted"; data: { id: string } }
   | { type: "reading"; data: Reading }
-  | { type: "event"; data: GatewayEvent };
+  | { type: "event"; data: GatewayEvent }
+  | { type: "demo"; data: DemoState };
 
 const initial: State = {
   loaded: false,
@@ -38,6 +40,7 @@ const initial: State = {
   nodes: {},
   events: [],
   crops: {},
+  demo: null,
 };
 
 const byId = <T extends { id: string }>(items: T[]) => Object.fromEntries(items.map((i) => [i.id, i]));
@@ -55,6 +58,7 @@ function reducer(state: State, action: Action): State {
         nodes: byId(action.data.nodes),
         events: action.data.events,
         crops: action.data.crops,
+        demo: action.data.demo,
       };
     case "error":
       return { ...state, error: action.error };
@@ -81,6 +85,8 @@ function reducer(state: State, action: Action): State {
       if (!node) return state;
       return { ...state, nodes: { ...state.nodes, [node.id]: { ...node, latest: action.data } } };
     }
+    case "demo":
+      return { ...state, demo: action.data };
     case "event":
       if (state.events.some((e) => e.id === action.data.id)) return state;
       return { ...state, events: [action.data, ...state.events].slice(0, 200) };
