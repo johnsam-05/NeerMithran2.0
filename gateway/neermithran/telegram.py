@@ -520,7 +520,7 @@ class TelegramBot:
         return "Water tank\n" + "\n".join(lines or ["No tank reading right now (is the pump unit online?)."])
 
     def _tomorrow(self) -> tuple[dict | None, str]:
-        w = self.gw.weather.snapshot()
+        w = self.gw.weather_snapshot()
         return (w.get("tomorrow") or w.get("prediction")), w["source"]
 
     def _tomorrow_line(self) -> str:
