@@ -201,6 +201,26 @@ def test_alerts_go_to_linked_chats_once(gw):
     run(scenario())
 
 
+def test_alert_nobody_received_is_not_counted_as_sent(gw):
+    bot = TelegramBot(gw, FakeApi, FakeAssistant())
+    gw.telegram = bot
+
+    async def scenario():
+        gw.db.set_setting("telegram", {"token": TOKEN, "enabled": True})
+        await bot.start()
+        await asyncio.sleep(0.05)
+        gw.event("warning", "node", "Node N01 went offline")  # no chat linked yet
+        await asyncio.sleep(0.05)
+        assert bot.api.sent == []
+        gw.db.link_chat(CHAT, "amma", "Amma")
+        gw.event("warning", "node", "Node N01 went offline")  # must not count as a repeat
+        await asyncio.sleep(0.05)
+        assert bot.api.sent == [(CHAT, "⚠️ Node N01 went offline")]
+        await bot.stop()
+
+    run(scenario())
+
+
 def test_polling_loop_answers_messages(gw):
     async def scenario():
         bot = TelegramBot(gw, FakeApi, FakeAssistant())

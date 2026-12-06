@@ -48,6 +48,7 @@ char lastAckErr[4] = "";
 char rxBuf[FRAME_MAX + 1];
 uint8_t rxLen = 0;
 bool rxOverflow = false;
+unsigned long lastRxMs = 0;   // when the last byte from the gateway arrived
 
 unsigned long lastReportMs = 0;
 bool pumpOn = false;
@@ -224,7 +225,26 @@ void appendField(char *buf, size_t size, const char *key, const char *value) {
   snprintf(buf + len, size - len, "%s%s=%s", len ? "," : "", key, value);
 }
 
+#if HAS_DHT
+const unsigned long DHT_EVERY_MS = 10000UL;
+unsigned long lastDhtMs = 0;
+float dhtT = NAN;
+float dhtH = NAN;
+#endif
+
+void pollLink();
+
+// Sending blocks reception (SoftwareSerial, and the half-duplex radio), so
+// if a frame from the gateway has started arriving, take it in first.
+void waitForQuietLink() {
+  unsigned long start = millis();
+  while ((rxLen > 0 || LINK.available()) && millis() - start < 400) {
+    pollLink();
+  }
+}
+
 void sendTelemetry() {
+  waitForQuietLink();
   char fields[96] = "";
   char num[12];
   uint8_t faults = stickyFaults;
@@ -235,8 +255,17 @@ void sendTelemetry() {
 #endif
 
 #if HAS_DHT
-  float t = dht.readTemperature();
-  float h = dht.readHumidity();
+  // Reading the DHT11 blocks interrupts for a few ms, which garbles any
+  // command arriving on SoftwareSerial at that moment; temperature and
+  // humidity change slowly, so read them at most every DHT_EVERY_MS.
+  unsigned long nowMs = millis();
+  if (lastDhtMs == 0 || nowMs - lastDhtMs >= DHT_EVERY_MS) {
+    lastDhtMs = nowMs == 0 ? 1 : nowMs;
+    dhtT = dht.readTemperature();
+    dhtH = dht.readHumidity();
+  }
+  float t = dhtT;
+  float h = dhtH;
   if (isnan(t) || isnan(h)) {
     faults |= FAULT_DHT;
     appendField(fields, sizeof(fields), "T", "NA");
@@ -270,6 +299,7 @@ void sendTelemetry() {
   ultoa(millis() / 1000UL, num, 10);
   appendField(fields, sizeof(fields), "UP", num);
 
+  waitForQuietLink();
   sendFrame("TEL", fields);
   stickyFaults = 0;
 }
@@ -393,6 +423,7 @@ void handleLine(char *line) {
 void pollLink() {
   while (LINK.available()) {
     char c = (char)LINK.read();
+    lastRxMs = millis();
     if (c == '\r') continue;
     if (c == '\n') {
       if (!rxOverflow && rxLen > 0) {
@@ -437,6 +468,11 @@ void setup() {
 
 void loop() {
   pollLink();
+  // A partial frame with no end for a while is noise: drop it.
+  if (rxLen > 0 && millis() - lastRxMs > 500) {
+    rxLen = 0;
+    rxOverflow = false;
+  }
   checkPumpSafety();
 
   unsigned long now = millis();

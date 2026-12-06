@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 import threading
 import time
 from dataclasses import dataclass
@@ -114,9 +115,15 @@ class SerialTransport:
         ser = self._serial
         if ser is None:
             raise ConnectionError(f"{self.port} is not connected")
-        with self._write_lock:
-            ser.write(line.encode("ascii"))
-            ser.flush()
+        try:
+            with self._write_lock:
+                ser.write(line.encode("ascii"))
+                ser.flush()
+        except (serial.SerialException, OSError) as exc:
+            # e.g. a USB-serial driver that stops accepting data: report it
+            # like a missing port, so the command fails cleanly or is retried.
+            self.last_error = str(exc)
+            raise ConnectionError(f"{self.port}: {exc}") from exc
         self.lines_out += 1
 
     def status(self) -> dict:
@@ -142,9 +149,18 @@ class LinkManager:
 
     Remembers which transport each node was last heard on, and delivers
     CMD/CFG frames reliably (ACK, timeout, retries).
+
+    Over LoRa the radio is half duplex: a node cannot hear a command while
+    it is sending its own report. So on a radio transport (one whose
+    receiver announced itself as a LoRa receiver) commands to a node go one
+    at a time, wait longer for the ACK, avoid the moment the node's next
+    report is due, and retry after a random pause.
     """
 
-    ACK_TIMEOUT_S = 1.5
+    ACK_TIMEOUT_S = 1.5          # USB cable
+    RADIO_ACK_TIMEOUT_S = 3.0    # LoRa: command + ACK airtime and node work
+    RADIO_GUARD_S = 0.9          # don't start a send this close to a node's next report
+    RADIO_RETRY_PAUSE_S = (0.2, 0.8)
     RETRIES = 3
 
     def __init__(
@@ -162,6 +178,10 @@ class LinkManager:
         self.frames_in = 0
         self.frames_bad = 0
         self.log_lines: list[str] = []
+        self.radio: set[str] = set()                  # transports that are LoRa receivers
+        self.last_heard: dict[str, float] = {}        # node -> monotonic time of its last frame
+        self.interval_for: Callable[[str], float | None] = lambda node: None
+        self._node_locks: dict[str, asyncio.Lock] = {}
 
     # ---- transports -------------------------------------------------------
     def attach(self, transport: Transport) -> None:
@@ -190,27 +210,35 @@ class LinkManager:
             self.detach(name)
 
     def status(self) -> list[dict]:
-        return [t.status() for t in self.transports.values()]
+        return [t.status() | {"radio": t.name in self.radio} for t in self.transports.values()]
+
+    def is_radio(self, node: str) -> bool:
+        return self.routes.get(node) in self.radio
 
     # ---- inbound ------------------------------------------------------------
     def _handle_line(self, transport: Transport, line: str) -> None:
         if not line.lstrip().startswith("$"):
+            if "LoRa receiver" in line:
+                self.radio.add(transport.name)
             self.log_lines = (self.log_lines + [f"{transport.name}: {line}"])[-50:]
             return
         try:
             frame = protocol.decode(line)
         except ProtocolError as exc:
             self.frames_bad += 1
-            log.debug("dropped frame from %s: %s (%r)", transport.name, exc, line)
+            log.info("dropped frame from %s: %s (%r)", transport.name, exc, line)
             return
         self.frames_in += 1
         self.routes[frame.node] = transport.name
+        self.last_heard[frame.node] = time.monotonic()
 
         if frame.type == protocol.ACK:
             ref = frame.get_int("REF")
             pending = self._pending.get(ref) if ref is not None else None
             if pending and pending.node == frame.node and not pending.future.done():
                 pending.future.set_result(frame)
+            else:
+                log.info("unmatched ACK from %s REF=%s (late or duplicate)", frame.node, ref)
             return
 
         result = self.on_frame(frame, transport)
@@ -232,12 +260,31 @@ class LinkManager:
         self._transport_for(node).send(line)
         return seq
 
+    async def _radio_slot(self, node: str) -> None:
+        """Wait if the node's next report is about to go out.
+
+        Reports come every ``interval`` seconds, timed from the last frame
+        heard; a command sent just before one would collide with it.
+        """
+        interval = self.interval_for(node)
+        heard = self.last_heard.get(node)
+        if not interval or heard is None:
+            return
+        remaining = interval - (time.monotonic() - heard) % interval
+        if remaining < self.RADIO_GUARD_S:
+            await asyncio.sleep(remaining + 0.25)
+
     async def request(self, node: str, ftype: str, fields: dict) -> Frame:
         """Send a CMD/CFG and wait for its ACK, retrying the same seq.
 
         Raises TimeoutError if the node never answers, or CommandRejected if
-        it answers OK=0.
+        it answers OK=0. Commands to one node are sent one at a time.
         """
+        lock = self._node_locks.setdefault(node, asyncio.Lock())
+        async with lock:
+            return await self._request(node, ftype, fields)
+
+    async def _request(self, node: str, ftype: str, fields: dict) -> Frame:
         loop = asyncio.get_running_loop()
         seq = self.seq.next()
         line = protocol.encode(Frame(ftype, node, seq, {k: str(v) for k, v in fields.items()}))
@@ -245,16 +292,34 @@ class LinkManager:
         self._pending[seq] = _Pending(node, future)
         try:
             for attempt in range(1, self.RETRIES + 1):
-                self._transport_for(node).send(line)
+                radio = self.is_radio(node)
+                if radio:
+                    if attempt > 1:
+                        await asyncio.sleep(random.uniform(*self.RADIO_RETRY_PAUSE_S))
+                    await self._radio_slot(node)
+                if future.done():
+                    break  # a late ACK for an earlier attempt arrived meanwhile
                 try:
-                    ack = await asyncio.wait_for(asyncio.shield(future), self.ACK_TIMEOUT_S)
+                    self._transport_for(node).send(line)
+                except ConnectionError as exc:
+                    if attempt == self.RETRIES:
+                        raise
+                    log.info("send to %s failed (attempt %d): %s", node, attempt, exc)
+                    await asyncio.sleep(0.5)
+                    continue
+                timeout = self.RADIO_ACK_TIMEOUT_S if radio else self.ACK_TIMEOUT_S
+                try:
+                    await asyncio.wait_for(asyncio.shield(future), timeout)
                 except asyncio.TimeoutError:
                     log.info("no ACK from %s for seq %d (attempt %d)", node, seq, attempt)
                     continue
-                if ack.fields.get("OK") != "1":
-                    raise CommandRejected(node, ack.fields.get("ERR", "?"))
-                return ack
-            raise TimeoutError(f"{node} did not acknowledge {ftype}")
+                break
+            if not future.done():
+                raise TimeoutError(f"{node} did not acknowledge {ftype}")
+            ack = future.result()
+            if ack.fields.get("OK") != "1":
+                raise CommandRejected(node, ack.fields.get("ERR", "?"))
+            return ack
         finally:
             self._pending.pop(seq, None)
 
