@@ -1,0 +1,31 @@
+# LoRa link test — 6 Dec 2026
+
+First over-the-air test of the two Ebyte E220-900T22D modules.
+
+## Setup
+- Sender: Node A (Arduino Nano) running `firmware/linktest_tx`, powered from a
+  power bank, sending `MSG,<n>` every ~2.05 s.
+- Receiver: Node B (Arduino Nano) running `firmware/linktest_rx`, on the
+  laptop's USB.
+- Radio: 866.125 MHz (channel 16), air data rate 2.4 kbps, 22 dBm,
+  transparent mode, stock antennas.
+- Wiring: signal lines connected directly, without the 1 kΩ / 2 kΩ dividers
+  (no resistors available; they will go on the PCB).
+- Delivery is counted from gaps in `<n>`; each test ran 2 minutes.
+
+## Results
+
+| Distance | Time (IST) | Received | Missed | Delivery |
+|---|---|---|---|---|
+| Same desk | 23:23–23:27 | 121 / 121 | 0 | 100 % |
+| 5 m | 23:27:16–23:29:16 | 59 / 59 | 0 | 100 % |
+| 15 ft (≈ 4.6 m) | 23:35:15–23:37:15 | 60 / 60 | 0 | 100 % |
+| 30 m | 23:41:20–23:43:20 | 59 / 59 | 0 | 100 % |
+
+Obstacles between the nodes at each distance: not recorded yet.
+
+## Notes
+- An earlier attempt was interrupted three times when the power bank
+  switched off (the node restarted at `MSG,0`); those runs are not counted.
+- Not tested yet: longer range (50 m+, outdoors), walls / buildings in
+  between, and the real telemetry frames instead of test messages.
