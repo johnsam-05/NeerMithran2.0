@@ -18,6 +18,13 @@
 #define BAUD 9600
 #define LINE_MAX 128
 
+// 1 = write the NeerMithran radio settings (channel 16, 2.4 kbps, 22 dBm)
+//     into a new E220 module, then stop. Flash once with 1, then again with 0.
+// 0 = normal use. In testing (Dec 2026) the module stopped passing received
+//     packets after the receiver had been through configuration mode at
+//     boot, so normal use leaves the saved settings alone.
+#define RECEIVER_CONFIGURE 0
+
 SoftwareSerial lora(LORA_RX_PIN, LORA_TX_PIN);
 
 char fromRadio[LINE_MAX + 1];
@@ -57,13 +64,23 @@ void setup() {
   pinMode(LED_PIN, OUTPUT);
   Serial.begin(BAUD);
   lora.begin(BAUD);
+#if RECEIVER_CONFIGURE
   int cfg = e220Configure(lora, LORA_M0_PIN, LORA_M1_PIN);
   if (cfg < 0) {
     Serial.println(F("# E220 did not answer - check wiring (M0=D6, M1=D7, TXD=D4, RXD=D5)"));
-  } else {
-    Serial.print(F("# NeerMithran LoRa receiver ready, 866.125 MHz"));
-    Serial.println(cfg == 1 ? F(" (module configured)") : F(""));
+    return;
   }
+  Serial.println(F("# E220 configured - reflash with RECEIVER_CONFIGURE 0 to receive"));
+#else
+  // Transparent mode. The radio settings are kept in the module's own flash,
+  // so they are not touched here (see RECEIVER_CONFIGURE above).
+  pinMode(LORA_M0_PIN, OUTPUT);
+  pinMode(LORA_M1_PIN, OUTPUT);
+  digitalWrite(LORA_M0_PIN, LOW);
+  digitalWrite(LORA_M1_PIN, LOW);
+  delay(300);
+  Serial.println(F("# NeerMithran LoRa receiver ready, 866.125 MHz"));
+#endif
 }
 
 void loop() {
