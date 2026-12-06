@@ -47,3 +47,23 @@ reporting).
 | Confirm time with retries | 4.5–10.3 s |
 
 The first-try rate is still low; the cause is not found yet.
+
+### Repeat with a CH340 receiver — 7 Dec 2026, ~00:50
+
+The FTDI-based Nano used as receiver failed on USB writes (write timeouts,
+then an invalid handle; FTDI driver 2.12.36 with what is most likely a clone
+chip). The two Nanos swapped jobs: the CH340 Nano is now the receiver and the
+FTDI Nano is the field node. Same test, 50 commands, same desk.
+
+| Measure | Result |
+|---|---|
+| Confirmed | 50 / 50 = 100 % |
+| Confirmed on the first try | 45 / 50 = 90 % (2 needed 2 sends, 3 needed 3) |
+| Sends per command | 1.16 |
+| Confirm time | median 1.4 s, max 9.3 s |
+| Node reports heard during the test | 24 of ~31 expected |
+
+While commands are sent back to back, some of the node's own reports are
+lost: the receiver's radio cannot listen while it transmits a command.
+In normal use commands are rare, so this matters little; it is a limit of a
+single-channel half-duplex link.
