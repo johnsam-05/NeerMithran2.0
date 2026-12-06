@@ -29,3 +29,21 @@ Obstacles between the nodes at each distance: not recorded yet.
   switched off (the node restarted at `MSG,0`); those runs are not counted.
 - Not tested yet: longer range (50 m+, outdoors), walls / buildings in
   between, and the real telemetry frames instead of test messages.
+
+## Commands over LoRa — 7 Dec 2026, 00:25
+
+`gateway/tools/lora_cmd_test.py COM10 --interval 5`: settings commands
+(CFG INT=5, no change on the node) sent one at a time to N01, both boards on
+the same desk, after the half-duplex fixes (one command at a time, 3 s ACK
+wait, sends avoid the node's next report, node takes in a command before
+reporting).
+
+| Measure | Result |
+|---|---|
+| Commands sent | 35 (run stopped by a USB write timeout on the receiver's port) |
+| Confirmed | 34 / 35 = 97 % |
+| Confirmed on the first try | 21 / 35 = 60 % |
+| Confirm time, first try | ~1.0 s |
+| Confirm time with retries | 4.5–10.3 s |
+
+The first-try rate is still low; the cause is not found yet.

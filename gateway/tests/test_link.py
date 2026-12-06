@@ -247,3 +247,27 @@ def test_late_ack_during_retry_pause_is_accepted():
         return len(fake.sent)
 
     assert run(scenario()) == 1
+
+
+def test_a_failed_write_is_retried():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        link.ACK_TIMEOUT_S = 0.05
+        fake = FakeTransport()
+        link.attach(fake)
+        link.routes["N01"] = "fake"
+        calls = {"n": 0}
+        real_send = fake.send
+
+        def flaky_send(line):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise ConnectionError("write timeout")
+            real_send(line)
+
+        fake.send = flaky_send
+        fake.reply = lambda frame: Frame("ACK", "N01", 4, {"REF": str(frame.seq), "OK": "1"})
+        await link.request("N01", "CMD", {"PUMP": 0})
+        return calls["n"]
+
+    assert run(scenario()) == 2

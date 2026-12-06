@@ -115,9 +115,15 @@ class SerialTransport:
         ser = self._serial
         if ser is None:
             raise ConnectionError(f"{self.port} is not connected")
-        with self._write_lock:
-            ser.write(line.encode("ascii"))
-            ser.flush()
+        try:
+            with self._write_lock:
+                ser.write(line.encode("ascii"))
+                ser.flush()
+        except (serial.SerialException, OSError) as exc:
+            # e.g. a USB-serial driver that stops accepting data: report it
+            # like a missing port, so the command fails cleanly or is retried.
+            self.last_error = str(exc)
+            raise ConnectionError(f"{self.port}: {exc}") from exc
         self.lines_out += 1
 
     def status(self) -> dict:
@@ -291,7 +297,14 @@ class LinkManager:
                     await self._radio_slot(node)
                 if future.done():
                     break  # a late ACK for an earlier attempt arrived meanwhile
-                self._transport_for(node).send(line)
+                try:
+                    self._transport_for(node).send(line)
+                except ConnectionError as exc:
+                    if attempt == self.RETRIES:
+                        raise
+                    log.info("send to %s failed (attempt %d): %s", node, attempt, exc)
+                    await asyncio.sleep(0.5)
+                    continue
                 timeout = self.RADIO_ACK_TIMEOUT_S if radio else self.ACK_TIMEOUT_S
                 try:
                     await asyncio.wait_for(asyncio.shield(future), timeout)
