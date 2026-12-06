@@ -75,6 +75,17 @@ NOT_LINKED = (
 )
 
 
+
+def _last_heard(ts: float | None) -> str:
+    if not ts:
+        return "never heard"
+    ago = max(0, time.time() - ts)
+    if ago < 90:
+        return f"last heard {ago:.0f} s ago"
+    if ago < 90 * 60:
+        return f"last heard {ago / 60:.0f} min ago"
+    return f"last heard {ago / 3600:.1f} h ago"
+
 class TelegramError(Exception):
     """A Bot API call failed. The message never contains the token."""
 
@@ -487,8 +498,14 @@ class TelegramBot:
         mode = "automatic" if zone["mode"] == "auto" else "manual (auto off)"
         lines = [f"🌱 {zone['name']} ({zone['crop_label']})"]
         soil_word = _soil_word(soil, start, stop)
+        offline = [
+            n for n in self.gw.nodes()
+            if n["registered"] and n["zone_id"] == zone["id"] and not n["online"]
+        ]
+        for n in offline:
+            lines.append(f"⚠️ {n['name']} is offline – {_last_heard(n.get('last_seen'))}")
         if soil is None:
-            lines.append("Soil: no reading right now")
+            lines.append("Soil: no reading right now" + (" (field unit offline)" if offline else ""))
         else:
             lines.append(f"Soil: {_pct(soil)}" + (f" – {soil_word}" if soil_word else ""))
         if start is not None:

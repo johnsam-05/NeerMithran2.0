@@ -1,6 +1,7 @@
 """Telegram bot: linking, commands, pump control, alerts and the AI fallback (no network)."""
 
 import asyncio
+import time
 
 import pytest
 
@@ -297,3 +298,13 @@ def test_bot_api_errors_never_show_the_token():
     with pytest.raises(TelegramError) as info:
         run(api.get_me())
     assert TOKEN not in str(info.value) and "AAAA" not in str(info.value)
+
+
+def test_status_names_offline_field_units(gw):
+    bot = linked_bot(gw)
+    zone = gw.db.list_zones()[0]
+    gw.db.create_node("N01")
+    gw.db.update_node("N01", name="Field unit", registered=1, zone_id=zone["id"], last_seen=time.time() - 300)
+    gw.online["N01"] = False
+    text = bot.status_text()
+    assert "⚠️ Field unit is offline – last heard 5 min ago" in text
