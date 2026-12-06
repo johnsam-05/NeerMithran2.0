@@ -226,7 +226,7 @@ class LinkManager:
             frame = protocol.decode(line)
         except ProtocolError as exc:
             self.frames_bad += 1
-            log.debug("dropped frame from %s: %s (%r)", transport.name, exc, line)
+            log.info("dropped frame from %s: %s (%r)", transport.name, exc, line)
             return
         self.frames_in += 1
         self.routes[frame.node] = transport.name
@@ -237,6 +237,8 @@ class LinkManager:
             pending = self._pending.get(ref) if ref is not None else None
             if pending and pending.node == frame.node and not pending.future.done():
                 pending.future.set_result(frame)
+            else:
+                log.info("unmatched ACK from %s REF=%s (late or duplicate)", frame.node, ref)
             return
 
         result = self.on_frame(frame, transport)

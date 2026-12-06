@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import statistics
 import sys
 import time
@@ -24,8 +25,16 @@ from neermithran.link import CommandRejected, LinkManager, SerialTransport  # no
 
 
 async def main(args: argparse.Namespace) -> None:
+    if args.verbose:
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s.%(msecs)03d %(message)s", datefmt="%H:%M:%S")
     reports = []
-    link = LinkManager(lambda frame, t: reports.append(frame) if frame.type == protocol.TEL else None)
+    def on_frame(frame, t):
+        if frame.type == protocol.TEL:
+            reports.append(frame)
+            if args.verbose:
+                logging.info("TEL seq %d", frame.seq)
+
+    link = LinkManager(on_frame)
     link.interval_for = lambda node: args.interval
     transport = SerialTransport(args.port)
     sends: dict[str, int] = {}
@@ -34,6 +43,8 @@ async def main(args: argparse.Namespace) -> None:
     def counting_send(line: str) -> None:
         key = line.split("*")[0]
         sends[key] = sends.get(key, 0) + 1
+        if args.verbose:
+            logging.info("send %s", key)
         original_send(line)
 
     transport.send = counting_send  # type: ignore[method-assign]
@@ -93,5 +104,6 @@ if __name__ == "__main__":
     parser.add_argument("--node", default="N01")
     parser.add_argument("--interval", type=int, default=5, help="node report interval in s (sent back unchanged)")
     parser.add_argument("--count", type=int, default=50)
+    parser.add_argument("--verbose", action="store_true", help="log every report, late ACK and bad frame")
     parser.add_argument("--gap", type=float, default=1.0, help="pause between commands in s")
     asyncio.run(main(parser.parse_args()))

@@ -67,3 +67,21 @@ While commands are sent back to back, some of the node's own reports are
 lost: the receiver's radio cannot listen while it transmits a command.
 In normal use commands are rare, so this matters little; it is a limit of a
 single-channel half-duplex link.
+
+### Field node on the power bank — 7 Dec 2026, ~01:00–01:10
+
+With the field node moved to the power bank, replies took 3.3 s and most
+commands failed (20 commands: 60 % confirmed, 25 % on the first try). The
+node's E220 M0 wire had come loose in the board swap: with M0 floating high
+and M1 low the module is in WOR-transmit mode, which puts a 2 s wake-up
+preamble (REG3 WOR cycle) in front of every packet, so the node's radio was
+busy most of the time. After re-seating M0, 30 commands:
+
+| Measure | Result |
+|---|---|
+| Confirmed | 30 / 30 = 100 % |
+| Confirmed on the first try | 28 / 30 = 93 % |
+| Confirm time | median 1.4 s, max 5.7 s |
+
+Lesson for the PCB: tie M0/M1 to GND through the board (or use pull-downs)
+so a loose wire cannot change the radio mode.
