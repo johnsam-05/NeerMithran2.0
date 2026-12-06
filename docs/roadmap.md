@@ -16,6 +16,7 @@
 - [ ] Separate land nodes and water/pump nodes, multiple zones
 - [ ] Solenoid valve per zone
 - [ ] Battery + solar powered nodes with sleep
+- [x] Link quality per node (delivery rate, confirm time) and LoRa capacity planner
 - [ ] Signal strength (RSSI) per node on the dashboard
 
 ## Phase 3 — Fully offline intelligence

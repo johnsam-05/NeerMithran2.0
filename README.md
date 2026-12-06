@@ -17,6 +17,9 @@ working without internet.
   optional AI helper that answers questions in plain words.
 - **Insights**: water saved vs a timer and a fixed threshold, replayed on
   years of real weather for the farm, and an offline forecast model.
+- **Network health**: delivery rate and command confirm time per node,
+  measured from the traffic the gateway already sees, plus a LoRa capacity
+  planner (how many nodes one gateway can serve at a given radio setting).
 - **Demo mode**: admins control the weather, internet, tank and node
   failures to show any scenario on cue, while the real node and pump react.
   Fields with real nodes use a virtual soil; every screen says DEMO.

@@ -218,6 +218,29 @@ class Gateway:
     def nodes(self) -> list[dict]:
         return [self.node_view(n) for n in self.db.list_nodes()]
 
+    def network(self) -> dict:
+        """Link quality per node, measured since the gateway started (or a reset)."""
+        known = {n["id"]: n for n in self.db.list_nodes()}
+        rows = []
+        for stats in self.link.stats.view(time.time()):
+            node = known.get(stats["node_id"])
+            rows.append({
+                **stats,
+                "name": node["name"] if node else stats["node_id"],
+                "simulated": bool(node["simulated"]) if node else stats["via"] == "simulator",
+                "online": self.online.get(stats["node_id"], False),
+                "report_interval_s": node["report_interval_s"] if node else None,
+            })
+        rows.sort(key=lambda r: (r["simulated"], r["node_id"]))
+        avg = self.link.stats.avg_frame_bytes()
+        return {
+            "since": self.link.stats.since,
+            "nodes": rows,
+            "frames_in": self.link.frames_in,
+            "frames_bad": self.link.frames_bad,
+            "avg_frame_bytes": round(avg, 1) if avg else None,
+        }
+
     def publish_node(self, node_id: str) -> None:
         node = self.db.get_node(node_id)
         if node:

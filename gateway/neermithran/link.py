@@ -19,6 +19,7 @@ import serial
 from serial.tools import list_ports
 
 from . import protocol
+from .netstats import LinkStats
 from .protocol import Frame, ProtocolError, SeqCounter
 
 log = logging.getLogger(__name__)
@@ -182,6 +183,7 @@ class LinkManager:
         self.last_heard: dict[str, float] = {}        # node -> monotonic time of its last frame
         self.interval_for: Callable[[str], float | None] = lambda node: None
         self._node_locks: dict[str, asyncio.Lock] = {}
+        self.stats = LinkStats()
 
     # ---- transports -------------------------------------------------------
     def attach(self, transport: Transport) -> None:
@@ -231,6 +233,7 @@ class LinkManager:
         self.frames_in += 1
         self.routes[frame.node] = transport.name
         self.last_heard[frame.node] = time.monotonic()
+        self.stats.on_frame(frame.node, frame.seq, len(line.strip()) + 1, transport.name, time.time())
 
         if frame.type == protocol.ACK:
             ref = frame.get_int("REF")
@@ -290,6 +293,8 @@ class LinkManager:
         line = protocol.encode(Frame(ftype, node, seq, {k: str(v) for k, v in fields.items()}))
         future: asyncio.Future = loop.create_future()
         self._pending[seq] = _Pending(node, future)
+        started = time.monotonic()
+        sends = 0
         try:
             for attempt in range(1, self.RETRIES + 1):
                 radio = self.is_radio(node)
@@ -301,8 +306,10 @@ class LinkManager:
                     break  # a late ACK for an earlier attempt arrived meanwhile
                 try:
                     self._transport_for(node).send(line)
+                    sends += 1
                 except ConnectionError as exc:
                     if attempt == self.RETRIES:
+                        self.stats.on_command(node, sends, "failed", time.monotonic() - started)
                         raise
                     log.info("send to %s failed (attempt %d): %s", node, attempt, exc)
                     await asyncio.sleep(0.5)
@@ -314,11 +321,15 @@ class LinkManager:
                     log.info("no ACK from %s for seq %d (attempt %d)", node, seq, attempt)
                     continue
                 break
+            elapsed = time.monotonic() - started
             if not future.done():
+                self.stats.on_command(node, sends, "failed", elapsed)
                 raise TimeoutError(f"{node} did not acknowledge {ftype}")
             ack = future.result()
             if ack.fields.get("OK") != "1":
+                self.stats.on_command(node, sends, "rejected", elapsed)
                 raise CommandRejected(node, ack.fields.get("ERR", "?"))
+            self.stats.on_command(node, sends, "confirmed", elapsed)
             return ack
         finally:
             self._pending.pop(seq, None)
