@@ -82,6 +82,7 @@ class Gateway:
         self.hub = Hub()
         self.auth = Auth(self.db)
         self.link = LinkManager(self.on_frame, self.on_link_down)
+        self.link.interval_for = self._report_interval
         self.insights = Insights(self.db, self.location, lambda level, msg: self.event(level, "weather", msg))
         self.weather = WeatherService(self.db, self.location, self.insights.predict_tomorrow)
         self.demo = Demo(self)
@@ -221,6 +222,10 @@ class Gateway:
         node = self.db.get_node(node_id)
         if node:
             self.hub.publish("node", self.node_view(node))
+
+    def _report_interval(self, node_id: str) -> float | None:
+        node = self.db.get_node(node_id)
+        return node.get("report_interval_s") if node else None
 
     def _offline_after(self, node: dict) -> float:
         interval = node.get("report_interval_s") or 5
