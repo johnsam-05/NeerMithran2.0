@@ -296,15 +296,18 @@ class TelegramBot:
         reply, keyboard = await self.reply(chat["id"], text, name)
         await self.send(chat["id"], reply, keyboard)
 
-    async def send(self, chat_id: int, text: str, keyboard: dict | None = None) -> None:
+    async def send(self, chat_id: int, text: str, keyboard: dict | None = None) -> bool:
+        """Send a message; True if Telegram accepted it."""
         if self.api is None:
-            return
+            return False
         try:
             await self.api.send_message(chat_id, text, keyboard)
         except TelegramError as exc:
             log.warning("telegram: could not send to %s: %s", chat_id, exc)
             if "blocked" in str(exc) or "chat not found" in str(exc):
                 self.db.unlink_chat(chat_id)
+            return False
+        return True
 
     # ---- linking ------------------------------------------------------------------
     def create_link_code(self, username: str) -> dict:
@@ -329,14 +332,19 @@ class TelegramBot:
         if now - self._sent_alerts.get(message, 0) < ALERT_REPEAT_S:
             return
         self._sent_alerts = {m: t for m, t in self._sent_alerts.items() if now - t < ALERT_REPEAT_S}
-        self._sent_alerts[message] = now
+        self._sent_alerts[message] = now  # reserved now, so an instant repeat is skipped
         asyncio.ensure_future(self._push(level, message))
 
     async def _push(self, level: str, message: str) -> None:
         icon = "🚨" if level == "critical" else "⚠️"
+        delivered = False
         for chat in self.db.list_chats():
             if chat["alerts"]:
-                await self.send(chat["chat_id"], f"{icon} {message}")
+                delivered = await self.send(chat["chat_id"], f"{icon} {message}") or delivered
+        if not delivered:
+            # Nobody got it (no linked chat yet, or Telegram unreachable): don't
+            # let the repeat filter swallow the next occurrence.
+            self._sent_alerts.pop(message, None)
 
     # ---- conversation -------------------------------------------------------------
     async def reply(self, chat_id: int, text: str, name: str = "") -> tuple[str, dict | None]:
