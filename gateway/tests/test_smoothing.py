@@ -33,3 +33,11 @@ def test_keys_are_independent():
     assert f.current("a") == 1
     assert f.current("b") == 100
     assert f.current("c") is None
+
+
+def test_default_window_follows_a_step_after_two_readings():
+    f = MedianFilter()
+    for _ in range(3):
+        f.add("s", 1000)
+    assert f.add("s", 400) == 1000  # one new reading could still be a spike
+    assert f.add("s", 400) == 400   # two in a row is a real change

@@ -5,6 +5,9 @@ sensor can swing ±10 % in a few seconds, and the ultrasonic sometimes misses
 an echo). A short running median removes single spikes and dropouts without
 lagging much behind real changes, so both the charts and the pump decisions
 follow the actual trend.
+
+Three readings is the smallest window that still drops a single spike; a
+real change shows after two new readings (about 4 s at a 2 s report rate).
 """
 
 from __future__ import annotations
@@ -12,7 +15,7 @@ from __future__ import annotations
 from collections import deque
 from statistics import median
 
-WINDOW = 5
+WINDOW = 3
 
 
 class MedianFilter:
