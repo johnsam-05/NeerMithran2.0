@@ -4,6 +4,8 @@
 |---|---|---|
 | `node/` | Arduino Nano | Field node: sensors, pump relay, NMP protocol |
 | `receiver/` | Arduino Nano + E220 | LoRa ↔ USB bridge plugged into the gateway |
+| `linktest_tx/` | Nano + E220 | Radio test: sends `MSG,<n>` every 2 s (no protocol, no sensors) |
+| `linktest_rx/` | Nano + E220 | Radio test: prints each `MSG` with a received/missed count |
 
 Wiring: [docs/wiring.md](../docs/wiring.md). Protocol: [docs/protocol.md](../docs/protocol.md).
 
@@ -43,6 +45,26 @@ arduino-cli compile --upload -p COM6 --fqbn arduino:avr:nano:cpu=atmega328 firmw
 ```
 
 4. In the dashboard, Settings → Node link → pick the receiver's COM port.
+
+Use a CH340 Nano as the receiver (see the wiring guide). COM numbers belong
+to the USB chip: a CH340 gets its number from the laptop's USB socket, so
+the receiver can show up as a different COM port in another socket. Check
+with `arduino-cli board list` and set the same port in the dashboard.
+
+## Testing the radio link
+
+Without the gateway, flash `linktest_tx` on one board and `linktest_rx` on
+the other, and watch the receiver:
+
+```powershell
+arduino-cli monitor -p COM9 -c baudrate=9600
+```
+
+With the gateway stopped, `gateway/tools/lora_cmd_test.py` sends settings
+commands to a node through the receiver and reports how many were confirmed
+(and on the first try). For long tests with the gateway running,
+`gateway/tools/stability_report.py` reports delivery per hour and outages
+from the database. Results so far: [docs/lora-range-test.md](../docs/lora-range-test.md).
 
 `e220.h` exists in both sketch folders (Arduino sketches can't share files);
 keep the two copies identical.

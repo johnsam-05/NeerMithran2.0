@@ -60,23 +60,58 @@ Raw readings differ between sensors, so calibrate from the dashboard:
 1. Hold the probe in dry air → press **Set dry**.
 2. Put the probe in a glass of water (up to the line) → press **Set wet**.
 
-## LoRa module — Ebyte E220-900T22D (when it arrives)
+## LoRa module — Ebyte E220-900T22D
+
+Same wiring on the field node and on the receiver:
 
 | E220 pin | Nano pin | Notes |
 |---|---|---|
-| M0 | **D6** | Firmware switches modes |
-| M1 | **D7** | Firmware switches modes |
+| M0 | **D6** | Mode select, must be held LOW in normal use |
+| M1 | **D7** | Mode select, must be held LOW in normal use |
 | RXD | **D5** | Nano TX → module RX |
 | TXD | **D4** | Module TX → Nano RX |
 | AUX | — | Not used |
 | VCC | 5V | |
 | GND | GND | |
 
-At boot the firmware sets every module to the same channel (866.125 MHz, inside
-India's 865–867 MHz licence-free band) and air rate, so no separate
-configuration tool is needed.
+Screw on the antenna **before** powering the module, and keep it vertical.
 
-Screw on the antenna **before** powering the module.
-Then set `LINK_LORA` to `1` in `config.h` and flash again.
+### Signal levels
 
-The receiver (the Nano plugged into the laptop) uses the same E220 wiring.
+The E220's signal pins are 3.3 V. The recommended wiring puts a divider on
+each Nano → module line (RXD, M0, M1): Nano pin → 1 kΩ → module pin, and
+2 kΩ from the module pin to GND. TXD goes straight to D4.
+
+The prototype currently runs **without** the dividers (no resistors were at
+hand). It works, but it drives the module's pins above their rating, which
+can shorten its life; a module that suddenly stops answering is the sign.
+The PCB will have the dividers.
+
+### M0 / M1 must be firmly connected
+
+With M0 floating high and M1 low the module is in **WOR-transmit** mode: it
+puts a 2-second wake-up preamble in front of every packet. Everything still
+"works", but replies take 3.3 s instead of ~1 s and most commands from the
+gateway fail, because the node's radio is busy transmitting most of the
+time. That is exactly what a loose M0 jumper did on 7 Dec 2026. On the PCB,
+route M0/M1 so a loose wire cannot happen (or add pull-downs).
+
+### Which Nano is the receiver
+
+Use a Nano with a **CH340** USB chip as the receiver (the one plugged into
+the gateway). A Nano with a clone FTDI chip failed there on Windows (FTDI
+driver 2.12.36): replayed old text, write timeouts and a port that only a
+reboot freed. A field node never uses its USB chip, so the FTDI Nano is fine
+in the field.
+
+### Module settings
+
+The node checks the module's settings at every boot and writes them if they
+differ: channel 16 = 866.125 MHz (inside India's 865–867 MHz licence-free
+band), 2.4 kbps air rate, 22 dBm, transparent mode. The settings are kept in
+the module's own flash. The receiver leaves them alone in normal use (see
+`RECEIVER_CONFIGURE` in `firmware/receiver/receiver.ino`); to prepare a new
+receiver module, flash the receiver once with `RECEIVER_CONFIGURE 1`, or
+flash the node sketch on it once.
+
+Then set `LINK_LORA` to `1` in the node's `config.h` and flash again.
