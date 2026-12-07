@@ -264,25 +264,19 @@ export function TelegramSettings() {
           <Sparkles size={16} /> AI helper <span className="tiny muted">(optional)</span>
         </h3>
         <p className="small muted" style={{ margin: 0 }}>
-          Answers questions typed in plain words, in Tamil or English, using {s.ai.model}. Each question is sent to
-          Anthropic with a short summary of the farm's readings. It can't switch pumps. Usage is billed to your
-          Anthropic account; without it the bot still answers its commands.
+          Answers questions typed in plain words, in Tamil or English, using Google Gemini ({s.ai.model}). Each
+          question is sent to Google with a short summary of the farm's readings. It can't switch pumps. Usage counts
+          against your Gemini API key's quota; without it the bot still answers its commands.
         </p>
-        {!s.ai.sdk_installed && (
-          <Notice tone="warning">
-            The AI package isn't installed on the gateway. Run <code>pip install "anthropic&gt;=2.17"</code> in the
-            gateway folder, then restart it.
-          </Notice>
-        )}
         <form className="row" onSubmit={saveKey}>
           <label className="field" style={{ flex: 1, minWidth: 220 }}>
-            Anthropic API key
+            Gemini API key
             <input
               type="password"
               value={aiKey}
               onChange={(e) => setAiKey(e.target.value)}
               placeholder={
-                s.ai.has_key ? `Saved (${s.ai.key_hint}) – paste a new one to replace` : s.ai.uses_env_key ? "Using the key from the gateway's environment" : "sk-ant-…"
+                s.ai.has_key ? `Saved (${s.ai.key_hint}) – paste a new one to replace` : s.ai.uses_env_key ? "Using the key from the gateway's environment" : "AIza…"
               }
               autoComplete="off"
               required

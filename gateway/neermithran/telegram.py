@@ -10,7 +10,7 @@
   can do in the dashboard (every account may run pumps and switch Auto).
 - Warning and critical gateway events are pushed to linked chats that have
   alerts on. The same message is not repeated within ``ALERT_REPEAT_S``.
-- Free-text questions go to Claude when an admin has enabled the AI helper
+- Free-text questions go to Gemini when an admin has enabled the AI helper
   (see ``assistant.py``); otherwise simple keyword matching answers them.
 """
 
@@ -171,7 +171,10 @@ class TelegramBot:
 
     # ---- settings -----------------------------------------------------------------
     def settings(self) -> dict:
-        return {**DEFAULT_SETTINGS, **(self.db.get_setting("telegram") or {})}
+        s = {**DEFAULT_SETTINGS, **(self.db.get_setting("telegram") or {})}
+        if s["ai_key"].startswith("sk-ant-"):
+            s["ai_key"] = ""  # an Anthropic key from before the switch to Gemini: never send it to Google
+        return s
 
     def _ai_key(self) -> str | None:
         s = self.settings()

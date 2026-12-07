@@ -258,10 +258,13 @@ def test_configure_validates_and_hides_secrets(gw):
             await bot.configure(token="not-a-token")
         with pytest.raises(ValueError):
             await bot.configure(enabled=True)
-        settings = await bot.configure(token=TOKEN, enabled=True, ai_key="sk-ant-test-1234", ai_enabled=True)
+        settings = await bot.configure(token=TOKEN, enabled=True, ai_key="AIza-test-1234", ai_enabled=True)
         assert settings["has_token"] and settings["token_hint"] == "…AAAA"
         assert settings["ai"]["key_hint"] == "…1234"
-        assert TOKEN not in str(settings) and "sk-ant-test-1234" not in str(settings)
+        assert TOKEN not in str(settings) and "AIza-test-1234" not in str(settings)
+        # An Anthropic key saved before the switch to Gemini is ignored, never sent to Google.
+        settings = await bot.configure(ai_key="sk-ant-old-9999")
+        assert not settings["ai"]["has_key"] and bot._ai_key() is None
         await asyncio.sleep(0.02)
         assert bot.running
         await bot.configure(enabled=False)

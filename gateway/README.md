@@ -19,7 +19,7 @@ when to irrigate, and serves the dashboard.
 | `history.py`, `insights.py` | Weather history download, offline model, water report |
 | `forecast_model.py`, `backtest.py` | Offline forecast model; timer/fixed/dynamic replay |
 | `telegram.py` | Telegram bot: commands, phone linking, alerts ([guide](../docs/telegram.md)) |
-| `assistant.py` | Optional Claude helper for free-text Telegram questions |
+| `assistant.py` | Optional Gemini helper for free-text Telegram questions |
 
 ## Setup
 
@@ -27,8 +27,6 @@ when to irrigate, and serves the dashboard.
 cd gateway
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-# optional, for the Telegram AI helper:
-.venv\Scripts\pip install "anthropic>=2.17"
 ```
 
 ## Run
