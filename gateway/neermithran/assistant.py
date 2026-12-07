@@ -27,6 +27,10 @@ log = logging.getLogger(__name__)
 # Alias for Google's newest Flash model, so the bot keeps working when an older
 # model is retired. NM_GEMINI_MODEL picks a fixed one (e.g. gemini-3.8-flash).
 MODEL = os.environ.get("NM_GEMINI_MODEL") or "gemini-flash-latest"
+# When the main model is busy (Google answers 503 "high demand", or it is too
+# slow), the question goes to the lighter Flash-Lite model instead.
+FALLBACK_MODEL = os.environ.get("NM_GEMINI_FALLBACK_MODEL") or "gemini-flash-lite-latest"
+BUSY = {429, 500, 503, 504}
 API_URL = "https://generativelanguage.googleapis.com"
 ENV_KEYS = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
 BLOCKED = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"}
@@ -62,6 +66,7 @@ class FarmAssistant:
     def __init__(self, get_key: Callable[[], str | None]) -> None:
         self._get_key = get_key
         self.last_error: str | None = None
+        self.answer_text: str | None = None
 
     @staticmethod
     def sdk_installed() -> bool:
@@ -86,32 +91,52 @@ class FarmAssistant:
         contents.append(
             {"role": "user", "parts": [{"text": f"<farm_data>\n{farm_data}\n</farm_data>\n\n{asker}: {question}"}]}
         )
+        body = {"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": contents}
+        models = [self.model] + ([FALLBACK_MODEL] if FALLBACK_MODEL != self.model else [])
+        for i, model in enumerate(models):
+            busy = await self._ask(model, key, body, timeout=20.0 if i < len(models) - 1 else 40.0)
+            if not busy:
+                return self.answer_text
+            log.info("AI helper: %s busy (%s), trying the next model", model, self.last_error)
+        log.warning("AI helper: %s", self.last_error)
+        return None
+
+    async def _ask(self, model: str, key: str, body: dict, timeout: float) -> bool:
+        """One request. Sets answer_text / last_error; True if worth trying another model."""
+        self.answer_text = None
         # The endpoint is pinned; NM_GEMINI_BASE_URL overrides it for tests.
         base_url = os.environ.get("NM_GEMINI_BASE_URL") or API_URL
         try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(timeout=timeout) as client:
                 response = await client.post(
-                    f"{base_url}/v1beta/models/{self.model}:generateContent",
+                    f"{base_url}/v1beta/models/{model}:generateContent",
                     headers={"x-goog-api-key": key},  # in a header, never in the URL
-                    json={"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": contents},
+                    json=body,
                 )
+        except httpx.TimeoutException:
+            self.last_error = "The AI service is too slow right now."
+            return True
         except httpx.TransportError:
             self.last_error = "No internet connection to the AI service."
+            return False
+        status = response.status_code
+        if status == 200:
+            self.last_error = None
+            self.answer_text = self._text(response.json())
+            return False
+        if status in (400, 401) and "API_KEY" in response.text:
+            self.last_error = "The Gemini API key was rejected."
+        elif status == 403:
+            self.last_error = "The Gemini API key can't use this model."
+        elif status == 429:
+            self.last_error = "Too many AI requests – try again in a minute."
+        elif status == 503:
+            self.last_error = "Gemini is overloaded right now."
         else:
-            status = response.status_code
-            if status == 200:
-                self.last_error = None
-                return self._text(response.json())
-            if status in (400, 401) and "API_KEY" in response.text:
-                self.last_error = "The Gemini API key was rejected."
-            elif status == 403:
-                self.last_error = "The Gemini API key can't use this model."
-            elif status == 429:
-                self.last_error = "Too many AI requests – try again in a minute."
-            else:
-                self.last_error = f"AI service error ({status})."
-        log.warning("AI helper: %s", self.last_error)
-        return None
+            self.last_error = f"AI service error ({status})."
+        if status not in BUSY:
+            log.warning("AI helper: %s", self.last_error)
+        return status in BUSY
 
     @staticmethod
     def _text(data: dict) -> str | None:

@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from neermithran.assistant import MODEL, SYSTEM, FarmAssistant
+from neermithran.assistant import FALLBACK_MODEL, MODEL, SYSTEM, FarmAssistant
 
 
 def reply(text="Soil is fine.", finish="STOP", thought=None):
@@ -30,8 +30,9 @@ def fake_api(monkeypatch):
                     "body": json.loads(self.rfile.read(length)),
                 }
             )
-            payload = json.dumps(seen["body"]).encode()
-            self.send_response(seen["status"])
+            status, body = seen.get("per_model", {}).get(self.path.split("/")[-1].split(":")[0], (seen["status"], seen["body"]))
+            payload = json.dumps(body).encode()
+            self.send_response(status)
             self.send_header("content-type", "application/json")
             self.send_header("content-length", str(len(payload)))
             self.end_headers()
@@ -107,3 +108,22 @@ def test_availability(monkeypatch):
     assert FarmAssistant(lambda: "AIza-x").available()
     monkeypatch.setenv("GEMINI_API_KEY", "AIza-env")
     assert FarmAssistant(lambda: None).available()
+
+
+def test_busy_model_falls_back_to_flash_lite(fake_api):
+    fake_api["per_model"] = {
+        MODEL: (503, {"error": {"code": 503, "message": "This model is currently experiencing high demand."}}),
+        FALLBACK_MODEL: (200, reply("Tank is half full.")),
+    }
+    helper = FarmAssistant(lambda: "AIza-test")
+    assert asyncio.run(helper.answer("q", "data", [])) == "Tank is half full."
+    assert [r["path"].split("/")[-1] for r in fake_api["requests"]] == [
+        f"{MODEL}:generateContent", f"{FALLBACK_MODEL}:generateContent"]
+    assert helper.last_error is None
+
+
+def test_rejected_key_does_not_try_another_model(fake_api):
+    fake_api["status"] = 400
+    fake_api["body"] = {"error": {"code": 400, "details": [{"reason": "API_KEY_INVALID"}]}}
+    assert asyncio.run(FarmAssistant(lambda: "bad").answer("q", "data", [])) is None
+    assert len(fake_api["requests"]) == 1
