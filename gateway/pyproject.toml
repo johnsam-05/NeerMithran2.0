@@ -12,8 +12,6 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
-# Optional AI helper for the Telegram bot (Claude).
-ai = ["anthropic>=2.17"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

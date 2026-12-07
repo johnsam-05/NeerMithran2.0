@@ -1,17 +1,17 @@
-"""Optional AI helper for the Telegram bot, using Claude.
+"""Optional AI helper for the Telegram bot, using Google Gemini.
 
-Off unless an admin turns it on in Settings → Telegram and gives an Anthropic
-API key (or the gateway runs with ANTHROPIC_API_KEY set). When it is on, a
-farmer's question is sent to Claude together with a short text summary of the
-farm (fields, soil, tank, pump, forecast, recent warnings) – nothing else.
+Off unless an admin turns it on in Settings → Telegram and gives a Gemini API
+key (or the gateway runs with GEMINI_API_KEY set). When it is on, a farmer's
+question is sent to Gemini together with a short text summary of the farm
+(fields, soil, tank, pump, forecast, recent warnings) – nothing else.
 
 The helper only *reads*: it cannot start or stop pumps. Anything that changes
 the farm goes through the bot's explicit commands (/pump, /auto), which are
 checked against the user's account like the dashboard.
 
-Needs the ``anthropic`` package (``pip install neermithran-gateway[ai]``).
-If it is missing, the key is wrong, or there is no internet, ``answer`` returns
-None and the bot falls back to its keyword answers.
+It calls Gemini's REST API with httpx (already a gateway dependency), so no
+extra package is needed. If the key is wrong or there is no internet,
+``answer`` returns None and the bot falls back to its keyword answers.
 """
 
 from __future__ import annotations
@@ -20,10 +20,16 @@ import logging
 import os
 from typing import Callable
 
+import httpx
+
 log = logging.getLogger(__name__)
 
-MODEL = "claude-opus-5-5"
-API_URL = "https://api.anthropic.com"
+# Alias for Google's newest Flash model, so the bot keeps working when an older
+# model is retired. NM_GEMINI_MODEL picks a fixed one (e.g. gemini-3.8-flash).
+MODEL = os.environ.get("NM_GEMINI_MODEL") or "gemini-flash-latest"
+API_URL = "https://generativelanguage.googleapis.com"
+ENV_KEYS = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
+BLOCKED = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"}
 
 SYSTEM = """You are NeerMithran, the helper inside a small farm's smart irrigation system in India. \
 You chat with the farmer and their family on Telegram. Many are elderly and not technical.
@@ -46,79 +52,78 @@ on the hardware in simple steps.
 agriculture officer (Krishi Vigyan Kendra) instead."""
 
 
+def _env_key() -> str | None:
+    return next((os.environ[k] for k in ENV_KEYS if os.environ.get(k)), None)
+
+
 class FarmAssistant:
     model = MODEL
 
     def __init__(self, get_key: Callable[[], str | None]) -> None:
         self._get_key = get_key
-        self._client = None
-        self._client_key: str | None = None
         self.last_error: str | None = None
 
     @staticmethod
     def sdk_installed() -> bool:
-        try:
-            import anthropic  # noqa: F401
-        except ImportError:
-            return False
-        return True
+        return True  # plain HTTP, nothing extra to install
 
     @staticmethod
     def env_key_present() -> bool:
-        return bool(os.environ.get("ANTHROPIC_API_KEY"))
+        return _env_key() is not None
 
     def available(self) -> bool:
-        return self.sdk_installed() and bool(self._get_key() or self.env_key_present())
-
-    def _client_for(self, key: str | None):
-        import anthropic
-
-        if self._client is None or key != self._client_key:
-            # No key given: the SDK reads ANTHROPIC_API_KEY from the environment.
-            # The endpoint is pinned (not taken from ANTHROPIC_BASE_URL, which other tools on
-            # the same computer may set); NM_ANTHROPIC_BASE_URL overrides it for tests.
-            base_url = os.environ.get("NM_ANTHROPIC_BASE_URL") or API_URL
-            self._client = anthropic.AsyncAnthropic(api_key=key, base_url=base_url, timeout=60.0, max_retries=1)
-            self._client_key = key
-        return self._client
+        return bool(self._get_key() or self.env_key_present())
 
     async def answer(self, question: str, farm_data: str, history: list[dict], name: str = "") -> str | None:
-        try:
-            import anthropic
-        except ImportError:
+        key = self._get_key() or _env_key()
+        if not key:
             return None
         asker = f"{name} asks" if name else "Question"
-        messages = [
-            *history,
-            {"role": "user", "content": f"<farm_data>\n{farm_data}\n</farm_data>\n\n{asker}: {question}"},
+        contents = [
+            {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+            for m in history
         ]
+        contents.append(
+            {"role": "user", "parts": [{"text": f"<farm_data>\n{farm_data}\n</farm_data>\n\n{asker}: {question}"}]}
+        )
+        # The endpoint is pinned; NM_GEMINI_BASE_URL overrides it for tests.
+        base_url = os.environ.get("NM_GEMINI_BASE_URL") or API_URL
         try:
-            client = self._client_for(self._get_key())
-            response = await client.beta.messages.create(
-                model=self.model,
-                max_tokens=4000,
-                system=SYSTEM,
-                messages=messages,
-                output_config={"effort": "low"},
-                # If the model declines, retry on a fallback model in the same call.
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
-            )
-        except anthropic.AuthenticationError:
-            self.last_error = "The Anthropic API key was rejected."
-        except anthropic.PermissionDeniedError:
-            self.last_error = "The Anthropic API key can't use this model."
-        except anthropic.RateLimitError:
-            self.last_error = "Too many AI requests – try again in a minute."
-        except anthropic.APIStatusError as exc:
-            self.last_error = f"AI service error ({exc.status_code})."
-        except anthropic.APIConnectionError:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                response = await client.post(
+                    f"{base_url}/v1beta/models/{self.model}:generateContent",
+                    headers={"x-goog-api-key": key},  # in a header, never in the URL
+                    json={"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": contents},
+                )
+        except httpx.TransportError:
             self.last_error = "No internet connection to the AI service."
         else:
-            self.last_error = None
-            if response.stop_reason == "refusal":
-                return "Sorry, I can't help with that. Send /help to see what I can do."
-            text = "".join(block.text for block in response.content if block.type == "text").strip()
-            return text or None
+            status = response.status_code
+            if status == 200:
+                self.last_error = None
+                return self._text(response.json())
+            if status in (400, 401) and "API_KEY" in response.text:
+                self.last_error = "The Gemini API key was rejected."
+            elif status == 403:
+                self.last_error = "The Gemini API key can't use this model."
+            elif status == 429:
+                self.last_error = "Too many AI requests – try again in a minute."
+            else:
+                self.last_error = f"AI service error ({status})."
         log.warning("AI helper: %s", self.last_error)
         return None
+
+    @staticmethod
+    def _text(data: dict) -> str | None:
+        sorry = "Sorry, I can't help with that. Send /help to see what I can do."
+        if (data.get("promptFeedback") or {}).get("blockReason"):
+            return sorry
+        candidates = data.get("candidates") or []
+        if not candidates:
+            return None
+        first = candidates[0]
+        parts = (first.get("content") or {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+        if not text and first.get("finishReason") in BLOCKED:
+            return sorry
+        return text or None
