@@ -44,7 +44,14 @@ can use the COM port at a time.
 arduino-cli compile --upload -p COM6 --fqbn arduino:avr:nano:cpu=atmega328 firmware/receiver
 ```
 
+   A new E220 on the receiver needs its settings written once (channel,
+   2.4 kbps, 22 dBm and the RSSI byte that gives the signal strength of
+   every packet): flash with `RECEIVER_CONFIGURE 1`, wait for
+   `# E220 configured`, flash again with `0`, then **unplug the receiver
+   and plug it back in**. Until that power restart the module passes on
+   no packets at all (seen again on 10 Dec 2026).
 4. In the dashboard, Settings → Node link → pick the receiver's COM port.
+   The Network page then shows each node's signal in dBm.
 
 Use a CH340 Nano as the receiver (see the wiring guide). COM numbers belong
 to the USB chip: a CH340 gets its number from the laptop's USB socket, so
