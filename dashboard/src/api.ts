@@ -271,6 +271,8 @@ export interface NodeLinkStats {
   retries: number;
   confirm_ms_median: number | null;
   confirm_ms_max: number | null;
+  rssi_dbm: number | null;
+  rssi_avg_dbm: number | null;
 }
 
 export interface NetworkHealth {

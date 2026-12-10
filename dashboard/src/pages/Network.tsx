@@ -63,7 +63,8 @@ function LinkQuality({ data, onReset }: { data: NetworkHealth | null; onReset: (
       </div>
       <p className="small muted" style={{ margin: 0 }}>
         Every message a node sends carries a number that counts up by one, so a gap means messages were lost on the way.
-        Confirm time is how long a pump or settings command takes until the node answers. Over the USB cable almost
+        Signal is the strength of the node's radio packets at the receiver (closer to 0 is stronger). Confirm time is
+        how long a pump or settings command takes until the node answers. Over the USB cable almost
         everything arrives; over LoRa this table shows how well the radio works in the field.
       </p>
       {!data ? (
@@ -80,6 +81,9 @@ function LinkQuality({ data, onReset }: { data: NetworkHealth | null; onReset: (
                 <th style={{ textAlign: "right" }}>Messages</th>
                 <th>Delivered</th>
                 <th>Last hour</th>
+                <th style={{ textAlign: "right" }} title="Signal strength of the last packets, as the LoRa receiver measured it">
+                  Signal
+                </th>
                 <th style={{ textAlign: "right" }}>Commands</th>
                 <th style={{ textAlign: "right" }}>Confirm time</th>
                 <th>Last heard</th>
@@ -106,6 +110,16 @@ function LinkQuality({ data, onReset }: { data: NetworkHealth | null; onReset: (
                   </td>
                   <td className="small">
                     <Delivery value={n.hour_delivery_pct} />
+                  </td>
+                  <td className="small tabular" style={{ textAlign: "right" }}>
+                    {n.rssi_avg_dbm === null ? (
+                      <span className="muted">—</span>
+                    ) : (
+                      <>
+                        {Math.round(n.rssi_avg_dbm)} dBm
+                        <div className="tiny muted">{signalLabel(n.rssi_avg_dbm)}</div>
+                      </>
+                    )}
                   </td>
                   <td className="small tabular" style={{ textAlign: "right" }}>
                     {n.commands === 0 ? (
@@ -147,6 +161,14 @@ function LinkQuality({ data, onReset }: { data: NetworkHealth | null; onReset: (
       )}
     </section>
   );
+}
+
+// Rough words for a LoRa RSSI at 2.4 kbps; the E220 still decodes near -120 dBm.
+function signalLabel(dbm: number): string {
+  if (dbm >= -80) return "very strong";
+  if (dbm >= -100) return "good";
+  if (dbm >= -115) return "fair";
+  return "weak, near the edge";
 }
 
 function PlanTooltip({ active, payload }: { active?: boolean; payload?: { payload: { nodes: number; delivery_pct: number } }[] }) {

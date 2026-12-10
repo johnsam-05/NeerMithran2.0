@@ -68,6 +68,14 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
 
+-- Signal strength of each packet heard over LoRa, as the receiver reports it.
+CREATE TABLE IF NOT EXISTS rssi (
+    node_id  TEXT NOT NULL,
+    ts       REAL NOT NULL,
+    dbm      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rssi_node_ts ON rssi(node_id, ts);
+
 -- Every forecast we download is kept: it is training data for the offline
 -- prediction model planned for phase 3.
 CREATE TABLE IF NOT EXISTS forecasts (
@@ -236,6 +244,11 @@ class Database:
             return rows
         step = len(rows) / max_points
         return [rows[int(i * step)] for i in range(max_points)] + [rows[-1]]
+
+    # ---- signal strength ----------------------------------------------------
+    def add_rssi(self, node_id: str, dbm: int) -> None:
+        self.conn.execute("INSERT INTO rssi(node_id, ts, dbm) VALUES(?,?,?)", (node_id, time.time(), dbm))
+        self.conn.commit()
 
     # ---- events -----------------------------------------------------------
     def add_event(

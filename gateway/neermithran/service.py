@@ -83,6 +83,7 @@ class Gateway:
         self.auth = Auth(self.db)
         self.link = LinkManager(self.on_frame, self.on_link_down)
         self.link.interval_for = self._report_interval
+        self.link.on_rssi = self.db.add_rssi
         self.insights = Insights(self.db, self.location, lambda level, msg: self.event(level, "weather", msg))
         self.weather = WeatherService(self.db, self.location, self.insights.predict_tomorrow)
         self.demo = Demo(self)
