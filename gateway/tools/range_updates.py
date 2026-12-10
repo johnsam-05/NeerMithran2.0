@@ -28,7 +28,8 @@ def status_text(con: sqlite3.Connection, node: str, every_s: float, started: flo
     last = con.execute("SELECT ts, soil_pct FROM readings WHERE node_id = ? ORDER BY ts DESC LIMIT 1", (node,)).fetchone()
     total = con.execute("SELECT COUNT(*) FROM readings WHERE node_id = ? AND ts >= ?", (node, started)).fetchone()[0]
     expected = round(every_s / interval)
-    clock = time.strftime("%H:%M", time.localtime(now))
+    window = f"{every_s:g} s" if every_s < 60 else f"{every_s / 60:g} min"
+    clock = time.strftime("%H:%M:%S", time.localtime(now))
     if last is None:
         return f"📡 {clock} {node}: nothing received yet."
     ago = now - last[0]
@@ -40,7 +41,7 @@ def status_text(con: sqlite3.Connection, node: str, every_s: float, started: flo
     else:
         state = "❌ link LOST"
     return (f"📡 {clock} {node}: {state}\n"
-            f"Packets in the last {every_s / 60:g} min: {got} of ~{expected}\n"
+            f"Packets in the last {window}: {got} of ~{expected}\n"
             f"Last packet: {heard} ({ago:.0f} s ago)\n"
             f"Total since start: {total}")
 
@@ -48,7 +49,7 @@ def status_text(con: sqlite3.Connection, node: str, every_s: float, started: flo
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--node", default="N01")
-    parser.add_argument("--every", type=float, default=2, help="minutes between messages")
+    parser.add_argument("--every", type=float, default=2, help="minutes between messages (0.5 = every 30 s)")
     parser.add_argument("--hours", type=float, default=3, help="stop after this many hours")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     args = parser.parse_args()
