@@ -27,8 +27,30 @@ Obstacles between the nodes at each distance: not recorded yet.
 ## Notes
 - An earlier attempt was interrupted three times when the power bank
   switched off (the node restarted at `MSG,0`); those runs are not counted.
-- Not tested yet: longer range (50 m+, outdoors), walls / buildings in
-  between, and the real telemetry frames instead of test messages.
+- Longer range outdoors: see the street walk below.
+
+## Street walk — 10 Dec 2026, 09:25–09:41
+
+Real telemetry (N01, one report every 5 s) while walking away from the
+receiver at home with the node in hand, antenna outside the bag. Settings as
+above: 866.125 MHz, 2.4 kbps air rate, 22 dBm, stock antennas.
+
+| Measure | Result |
+|---|---|
+| Link lost at | **~100 m (328 ft) straight line** (user's measurement) |
+| Last packet | 09:41:02 |
+| First gaps (15–20 s) | from 09:31 |
+| Longer gaps (45 s) | 09:36 and 09:39, the edge of the link |
+| Delivered over the walk | 144 of ~183 = 79 % |
+
+Earlier attempts the same week: 1.8 km (office, also from the roof) and
+the walk home on 7 Dec gave no packets at all.
+
+This is far below what the E220 is rated for (kilometres in open line of
+sight). Likely reasons, not yet separated: the receiver antenna is indoors
+and low, buildings and people block a street-level path, and the stock
+antennas. Next test: the same walk with the receiver antenna at an upper
+window or on the roof, to see how much height alone adds.
 
 ## Commands over LoRa — 7 Dec 2026, 00:25
 
