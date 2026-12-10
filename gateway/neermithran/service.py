@@ -422,7 +422,13 @@ class Gateway:
 
     # ---- zones ------------------------------------------------------------------------
     def zone_runtime(self, zone_id: str) -> ZoneRuntime:
-        return self.zones.setdefault(zone_id, ZoneRuntime())
+        runtime = self.zones.get(zone_id)
+        if runtime is None:
+            # Remember the last alert across restarts, so a restart does not
+            # repeat a warning the user already got.
+            saved = self.db.get_setting("zone_last_reason", {}) or {}
+            runtime = self.zones[zone_id] = ZoneRuntime(last_reason=saved.get(zone_id, ""))
+        return runtime
 
     def zone_members(self, zone_id: str) -> list[dict]:
         return [
@@ -581,6 +587,10 @@ class Gateway:
 
         if decision.reason != runtime.last_reason and decision.level != "info":
             self.event(decision.level, "decision", f"{zone['name']}: {decision.reason}", zone_id=zone_id)
+        if decision.reason != runtime.last_reason:
+            saved = self.db.get_setting("zone_last_reason", {}) or {}
+            saved[zone_id] = decision.reason
+            self.db.set_setting("zone_last_reason", saved)
         runtime.last_reason = decision.reason
 
         if pump_node is not None and decision.want_on is not None:
