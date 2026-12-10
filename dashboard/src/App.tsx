@@ -1,4 +1,4 @@
-import { Activity as ActivityIcon, Cpu, Droplets, Eye, FlaskConical, LayoutDashboard, LogOut, MapPin, Settings as SettingsIcon } from "lucide-react";
+import { Activity as ActivityIcon, Cpu, Droplets, Eye, FlaskConical, LayoutDashboard, LogOut, MapPin, RadioTower, Settings as SettingsIcon } from "lucide-react";
 import { api, type Mode } from "./api";
 import { useAuth } from "./auth";
 import { SimpleView } from "./SimpleView";
@@ -9,6 +9,7 @@ import { SOURCE_LABEL } from "./format";
 import { Activity } from "./pages/Activity";
 import { Demo } from "./pages/Demo";
 import { Insights } from "./pages/Insights";
+import { Network } from "./pages/Network";
 import { Nodes } from "./pages/Nodes";
 import { Overview } from "./pages/Overview";
 import { Settings } from "./pages/Settings";
@@ -20,6 +21,7 @@ const TITLES: Record<string, string> = {
   "/settings": "Settings",
   "/activity": "Activity",
   "/insights": "Water & forecast insights",
+  "/network": "Network health",
   "/demo": "Demo mode",
 };
 
@@ -105,6 +107,9 @@ export function App() {
           <NavLink to="/insights">
             <Droplets size={17} /> Insights
           </NavLink>
+          <NavLink to="/network">
+            <RadioTower size={17} /> Network
+          </NavLink>
           <NavLink to="/activity">
             <ActivityIcon size={17} /> Activity
           </NavLink>
@@ -150,6 +155,7 @@ export function App() {
             <Route path="/" element={<Overview />} />
             <Route path="/nodes" element={<Nodes />} />
             <Route path="/insights" element={<Insights />} />
+            <Route path="/network" element={<Network />} />
             <Route path="/activity" element={<Activity />} />
             <Route path="/settings" element={<Settings />} />
             {isAdmin && <Route path="/demo" element={<Demo />} />}

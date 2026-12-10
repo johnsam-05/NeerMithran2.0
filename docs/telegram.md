@@ -56,20 +56,21 @@ same message is not repeated within 30 minutes.
 
 Without it, plain messages like "is the soil dry?" are answered by keyword
 matching. With it, the bot answers free questions in the person's own
-language (Tamil or English) using Claude (`claude-opus-5-5`).
+language (Tamil or English) using Google Gemini (`gemini-flash-latest`, the
+newest Flash model; set `NM_GEMINI_MODEL` to pin another one).
 
-1. Install the package on the gateway:
-   `.venv\Scripts\pip install "anthropic>=2.17"` (in `gateway/`), then restart it.
-2. Create an API key at [platform.claude.com](https://platform.claude.com)
-   (billed to that account).
-3. **Settings → Telegram bot → AI helper**: paste the key, press **Save key**.
-   Alternatively start the gateway with `ANTHROPIC_API_KEY` set and tick
+1. Create an API key at [Google AI Studio](https://aistudio.google.com/apikey)
+   (usage counts against that key's quota and billing).
+2. **Settings → Telegram bot → AI helper**: paste the key, press **Save key**.
+   Alternatively start the gateway with `GEMINI_API_KEY` set and tick
    "AI helper switched on".
+
+Nothing extra to install: the gateway calls Gemini's web API directly.
 
 What is sent: the question, the last few messages of that chat, and a short
 text summary of the farm (fields, soil, tank, pump, forecast, the last five
 warnings). Nothing else from the database. The helper can only read: it
 cannot switch pumps and tells people to use `/pump`. If the key is wrong,
-there is no internet, or the model declines, the bot falls back to its
-keyword answers. Requests use the server-side refusal fallback, so a
-declined request is retried on a fallback model in the same call.
+there is no internet, or Gemini blocks the answer, the bot falls back to its
+keyword answers (or says it can't help). An Anthropic key saved before the
+switch to Gemini is ignored and never sent to Google.

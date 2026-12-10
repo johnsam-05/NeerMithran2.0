@@ -11,7 +11,7 @@
 // 0 = frames go over the USB cable (Serial) — use this until LoRa arrives.
 // 1 = frames go over an Ebyte E220 LoRa module on SoftwareSerial;
 //     USB Serial then only carries debug text.
-#define LINK_LORA 0
+#define LINK_LORA 1
 #define LORA_RX_PIN 4      // Nano pin connected to E220 TXD
 #define LORA_TX_PIN 5      // Nano pin connected to E220 RXD
 #define LORA_M0_PIN 6      // E220 M0 (mode select)

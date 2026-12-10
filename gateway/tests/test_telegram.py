@@ -1,6 +1,7 @@
 """Telegram bot: linking, commands, pump control, alerts and the AI fallback (no network)."""
 
 import asyncio
+import time
 
 import pytest
 
@@ -201,6 +202,26 @@ def test_alerts_go_to_linked_chats_once(gw):
     run(scenario())
 
 
+def test_alert_nobody_received_is_not_counted_as_sent(gw):
+    bot = TelegramBot(gw, FakeApi, FakeAssistant())
+    gw.telegram = bot
+
+    async def scenario():
+        gw.db.set_setting("telegram", {"token": TOKEN, "enabled": True})
+        await bot.start()
+        await asyncio.sleep(0.05)
+        gw.event("warning", "node", "Node N01 went offline")  # no chat linked yet
+        await asyncio.sleep(0.05)
+        assert bot.api.sent == []
+        gw.db.link_chat(CHAT, "amma", "Amma")
+        gw.event("warning", "node", "Node N01 went offline")  # must not count as a repeat
+        await asyncio.sleep(0.05)
+        assert bot.api.sent == [(CHAT, "⚠️ Node N01 went offline")]
+        await bot.stop()
+
+    run(scenario())
+
+
 def test_polling_loop_answers_messages(gw):
     async def scenario():
         bot = TelegramBot(gw, FakeApi, FakeAssistant())
@@ -237,10 +258,13 @@ def test_configure_validates_and_hides_secrets(gw):
             await bot.configure(token="not-a-token")
         with pytest.raises(ValueError):
             await bot.configure(enabled=True)
-        settings = await bot.configure(token=TOKEN, enabled=True, ai_key="sk-ant-test-1234", ai_enabled=True)
+        settings = await bot.configure(token=TOKEN, enabled=True, ai_key="AIza-test-1234", ai_enabled=True)
         assert settings["has_token"] and settings["token_hint"] == "…AAAA"
         assert settings["ai"]["key_hint"] == "…1234"
-        assert TOKEN not in str(settings) and "sk-ant-test-1234" not in str(settings)
+        assert TOKEN not in str(settings) and "AIza-test-1234" not in str(settings)
+        # An Anthropic key saved before the switch to Gemini is ignored, never sent to Google.
+        settings = await bot.configure(ai_key="sk-ant-old-9999")
+        assert not settings["ai"]["has_key"] and bot._ai_key() is None
         await asyncio.sleep(0.02)
         assert bot.running
         await bot.configure(enabled=False)
@@ -277,3 +301,13 @@ def test_bot_api_errors_never_show_the_token():
     with pytest.raises(TelegramError) as info:
         run(api.get_me())
     assert TOKEN not in str(info.value) and "AAAA" not in str(info.value)
+
+
+def test_status_names_offline_field_units(gw):
+    bot = linked_bot(gw)
+    zone = gw.db.list_zones()[0]
+    gw.db.create_node("N01")
+    gw.db.update_node("N01", name="Field unit", registered=1, zone_id=zone["id"], last_seen=time.time() - 300)
+    gw.online["N01"] = False
+    text = bot.status_text()
+    assert "⚠️ Field unit is offline – last heard 5 min ago" in text

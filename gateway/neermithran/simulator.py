@@ -12,6 +12,7 @@ import math
 import random
 import time
 from dataclasses import dataclass, field
+from typing import Callable
 
 from . import protocol
 from .protocol import Frame, ProtocolError, SeqCounter
@@ -107,16 +108,22 @@ class SimulatedField:
         fields["UP"] = int(time.time() - self.started)
         return self.frame(node, "TEL", fields)
 
-    def handle(self, line: str) -> list[str]:
+    def handle(self, line: str) -> list[Callable[[], str]]:
+        """React to a gateway frame; returns the replies still to be sent.
+
+        Each reply is built when it is sent, so its sequence number is taken
+        at that moment and frames always leave in sequence order (like a
+        real node), even when a periodic report goes out in between.
+        """
         try:
             frame = protocol.decode(line)
         except ProtocolError:
             return []
         targets = [n for n in self.nodes if frame.node in (n.node_id, protocol.BROADCAST)]
-        replies: list[str] = []
+        replies: list[Callable[[], str]] = []
         for node in targets:
             if frame.type == protocol.PING:
-                replies.append(self.hello(node))
+                replies.append(lambda node=node: self.hello(node))
                 continue
             if frame.type not in (protocol.CMD, protocol.CFG):
                 continue
@@ -129,9 +136,9 @@ class SimulatedField:
             fields = {"REF": frame.seq, "OK": int(ok)}
             if not ok:
                 fields["ERR"] = err
-            replies.append(self.frame(node, "ACK", fields))
+            replies.append(lambda node=node, fields=fields: self.frame(node, "ACK", fields))
             if ok and frame.type == protocol.CMD:
-                replies.append(self.telemetry(node))
+                replies.append(lambda node=node: self.telemetry(node))
         return replies
 
     def _apply(self, node: SimNode, frame: Frame) -> tuple[bool, str]:
@@ -199,9 +206,9 @@ class SimulatorTransport:
 
     def send(self, line: str) -> None:
         loop = asyncio.get_running_loop()
-        for reply in self.field.handle(line):
-            # Small delay, like a real radio round-trip.
-            loop.call_later(0.05, self._emit, reply)
+        for i, reply in enumerate(self.field.handle(line)):
+            # Small delay, like a real radio round-trip; replies keep their order.
+            loop.call_later(0.05 + 0.01 * i, lambda build=reply: self._emit(build()))
 
     def status(self) -> dict:
         return {

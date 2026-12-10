@@ -50,6 +50,14 @@ checksum. It works the same over a USB cable and over LoRa (Ebyte E220 in
 transparent mode). Pump and configuration commands are acknowledged and
 retried.
 
+Link quality is measured from that traffic: every frame carries the node's
+own sequence number, so gaps show lost frames (a large jump back is a node
+restart, not loss), and each command's confirm time runs from the first send
+to its ACK. The Network page shows these per node for the last hour and in
+total. Its capacity planner uses Semtech's time-on-air formula and the
+pure-ALOHA model, a calculation on the safe side (it ignores the capture
+effect), and is labelled as such.
+
 ### Gateway
 One Python process (FastAPI) that:
 

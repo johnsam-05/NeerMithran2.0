@@ -10,7 +10,7 @@
   can do in the dashboard (every account may run pumps and switch Auto).
 - Warning and critical gateway events are pushed to linked chats that have
   alerts on. The same message is not repeated within ``ALERT_REPEAT_S``.
-- Free-text questions go to Claude when an admin has enabled the AI helper
+- Free-text questions go to Gemini when an admin has enabled the AI helper
   (see ``assistant.py``); otherwise simple keyword matching answers them.
 """
 
@@ -74,6 +74,17 @@ NOT_LINKED = (
     "3. Send the code here like this: /link 123456"
 )
 
+
+
+def _last_heard(ts: float | None) -> str:
+    if not ts:
+        return "never heard"
+    ago = max(0, time.time() - ts)
+    if ago < 90:
+        return f"last heard {ago:.0f} s ago"
+    if ago < 90 * 60:
+        return f"last heard {ago / 60:.0f} min ago"
+    return f"last heard {ago / 3600:.1f} h ago"
 
 class TelegramError(Exception):
     """A Bot API call failed. The message never contains the token."""
@@ -160,7 +171,10 @@ class TelegramBot:
 
     # ---- settings -----------------------------------------------------------------
     def settings(self) -> dict:
-        return {**DEFAULT_SETTINGS, **(self.db.get_setting("telegram") or {})}
+        s = {**DEFAULT_SETTINGS, **(self.db.get_setting("telegram") or {})}
+        if s["ai_key"].startswith("sk-ant-"):
+            s["ai_key"] = ""  # an Anthropic key from before the switch to Gemini: never send it to Google
+        return s
 
     def _ai_key(self) -> str | None:
         s = self.settings()
@@ -296,15 +310,18 @@ class TelegramBot:
         reply, keyboard = await self.reply(chat["id"], text, name)
         await self.send(chat["id"], reply, keyboard)
 
-    async def send(self, chat_id: int, text: str, keyboard: dict | None = None) -> None:
+    async def send(self, chat_id: int, text: str, keyboard: dict | None = None) -> bool:
+        """Send a message; True if Telegram accepted it."""
         if self.api is None:
-            return
+            return False
         try:
             await self.api.send_message(chat_id, text, keyboard)
         except TelegramError as exc:
             log.warning("telegram: could not send to %s: %s", chat_id, exc)
             if "blocked" in str(exc) or "chat not found" in str(exc):
                 self.db.unlink_chat(chat_id)
+            return False
+        return True
 
     # ---- linking ------------------------------------------------------------------
     def create_link_code(self, username: str) -> dict:
@@ -329,14 +346,19 @@ class TelegramBot:
         if now - self._sent_alerts.get(message, 0) < ALERT_REPEAT_S:
             return
         self._sent_alerts = {m: t for m, t in self._sent_alerts.items() if now - t < ALERT_REPEAT_S}
-        self._sent_alerts[message] = now
+        self._sent_alerts[message] = now  # reserved now, so an instant repeat is skipped
         asyncio.ensure_future(self._push(level, message))
 
     async def _push(self, level: str, message: str) -> None:
         icon = "🚨" if level == "critical" else "⚠️"
+        delivered = False
         for chat in self.db.list_chats():
             if chat["alerts"]:
-                await self.send(chat["chat_id"], f"{icon} {message}")
+                delivered = await self.send(chat["chat_id"], f"{icon} {message}") or delivered
+        if not delivered:
+            # Nobody got it (no linked chat yet, or Telegram unreachable): don't
+            # let the repeat filter swallow the next occurrence.
+            self._sent_alerts.pop(message, None)
 
     # ---- conversation -------------------------------------------------------------
     async def reply(self, chat_id: int, text: str, name: str = "") -> tuple[str, dict | None]:
@@ -479,8 +501,14 @@ class TelegramBot:
         mode = "automatic" if zone["mode"] == "auto" else "manual (auto off)"
         lines = [f"🌱 {zone['name']} ({zone['crop_label']})"]
         soil_word = _soil_word(soil, start, stop)
+        offline = [
+            n for n in self.gw.nodes()
+            if n["registered"] and n["zone_id"] == zone["id"] and not n["online"]
+        ]
+        for n in offline:
+            lines.append(f"⚠️ {n['name']} is offline – {_last_heard(n.get('last_seen'))}")
         if soil is None:
-            lines.append("Soil: no reading right now")
+            lines.append("Soil: no reading right now" + (" (field unit offline)" if offline else ""))
         else:
             lines.append(f"Soil: {_pct(soil)}" + (f" – {soil_word}" if soil_word else ""))
         if start is not None:

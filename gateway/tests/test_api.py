@@ -142,3 +142,19 @@ def test_water_report_needs_history_then_works(client):
     status = client.get("/api/insights/status").json()
     assert status["history"]["days"] == 400
     assert status["model"] is None  # needs two years
+
+
+def test_network_health_measures_frames_and_commands(client):
+    wait_for(lambda: [n for n in client.get("/api/network").json()["nodes"] if n["received"] >= 3])
+    client.post("/api/zones/SIM/pump", json={"on": True, "minutes": 1})
+    net = wait_for(lambda: [n for n in client.get("/api/network").json()["nodes"] if n["node_id"] == "SIM-W1" and n["confirmed"]])
+    w1 = net[0]
+    assert w1["simulated"] and w1["via"] == "simulator"
+    assert w1["delivery_pct"] == 100.0 and w1["confirm_ms_median"] is not None
+    assert client.get("/api/network").json()["avg_frame_bytes"] > 20
+
+    plan = client.get("/api/network/plan?sf=9&bw=125&payload=60&interval=300&nodes=20").json()
+    assert plan["airtime_ms"] > 300 and plan["max_nodes"]["99"] > 1
+    assert client.get("/api/network/plan?bw=100").status_code == 400
+
+    assert client.post("/api/network/reset").status_code == 204

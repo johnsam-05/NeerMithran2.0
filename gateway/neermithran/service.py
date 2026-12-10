@@ -82,6 +82,7 @@ class Gateway:
         self.hub = Hub()
         self.auth = Auth(self.db)
         self.link = LinkManager(self.on_frame, self.on_link_down)
+        self.link.interval_for = self._report_interval
         self.insights = Insights(self.db, self.location, lambda level, msg: self.event(level, "weather", msg))
         self.weather = WeatherService(self.db, self.location, self.insights.predict_tomorrow)
         self.demo = Demo(self)
@@ -217,10 +218,37 @@ class Gateway:
     def nodes(self) -> list[dict]:
         return [self.node_view(n) for n in self.db.list_nodes()]
 
+    def network(self) -> dict:
+        """Link quality per node, measured since the gateway started (or a reset)."""
+        known = {n["id"]: n for n in self.db.list_nodes()}
+        rows = []
+        for stats in self.link.stats.view(time.time()):
+            node = known.get(stats["node_id"])
+            rows.append({
+                **stats,
+                "name": node["name"] if node else stats["node_id"],
+                "simulated": bool(node["simulated"]) if node else stats["via"] == "simulator",
+                "online": self.online.get(stats["node_id"], False),
+                "report_interval_s": node["report_interval_s"] if node else None,
+            })
+        rows.sort(key=lambda r: (r["simulated"], r["node_id"]))
+        avg = self.link.stats.avg_frame_bytes()
+        return {
+            "since": self.link.stats.since,
+            "nodes": rows,
+            "frames_in": self.link.frames_in,
+            "frames_bad": self.link.frames_bad,
+            "avg_frame_bytes": round(avg, 1) if avg else None,
+        }
+
     def publish_node(self, node_id: str) -> None:
         node = self.db.get_node(node_id)
         if node:
             self.hub.publish("node", self.node_view(node))
+
+    def _report_interval(self, node_id: str) -> float | None:
+        node = self.db.get_node(node_id)
+        return node.get("report_interval_s") if node else None
 
     def _offline_after(self, node: dict) -> float:
         interval = node.get("report_interval_s") or 5

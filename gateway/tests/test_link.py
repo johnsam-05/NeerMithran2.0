@@ -159,3 +159,115 @@ def test_unplugged_link_reports_its_nodes():
 
     run(scenario())
     assert down == [("fake", ["N01"])]
+
+
+def test_commands_to_one_node_go_one_at_a_time():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = FakeTransport()
+        link.attach(fake)
+        link.routes["N01"] = "fake"
+        in_flight = {"now": 0, "max": 0}
+
+        def reply(frame):
+            in_flight["now"] += 1
+            in_flight["max"] = max(in_flight["max"], in_flight["now"])
+
+            def ack():
+                in_flight["now"] -= 1
+                fake.on_line(fake, protocol.encode(Frame("ACK", "N01", 1, {"REF": str(frame.seq), "OK": "1"})))
+
+            asyncio.get_running_loop().call_later(0.02, ack)
+            return None
+
+        fake.reply = reply
+        await asyncio.gather(*(link.request("N01", "CFG", {"INT": i}) for i in (5, 6, 7)))
+        return in_flight["max"], len(fake.sent)
+
+    most, sent = run(scenario())
+    assert most == 1
+    assert sent == 3
+
+
+def test_lora_receiver_banner_marks_transport_as_radio():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = FakeTransport()
+        link.attach(fake)
+        fake.on_line(fake, "# NeerMithran LoRa receiver ready, 866.125 MHz")
+        fake.on_line(fake, protocol.encode(Frame("TEL", "N01", 1, {"SR": "600"})))
+        return link
+
+    link = run(scenario())
+    assert link.is_radio("N01")
+    assert link.status()[0]["radio"] is True
+
+
+def test_radio_command_waits_out_the_nodes_next_report():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        link.RADIO_GUARD_S = 0.3
+        link.RADIO_RETRY_PAUSE_S = (0.0, 0.0)
+        fake = FakeTransport()
+        link.attach(fake)
+        link.radio.add("fake")
+        link.interval_for = lambda node: 1.0
+        link.routes["N01"] = "fake"
+        loop = asyncio.get_running_loop()
+        # Last report heard 0.85 s ago: the next one is due in 0.15 s.
+        link.last_heard["N01"] = loop.time() - 0.85
+        fake.reply = lambda frame: Frame("ACK", "N01", 2, {"REF": str(frame.seq), "OK": "1"})
+        start = loop.time()
+        await link.request("N01", "CMD", {"PUMP": 0})
+        return loop.time() - start
+
+    waited = run(scenario())
+    assert 0.35 <= waited < 1.0  # held back until just after the report
+
+
+def test_late_ack_during_retry_pause_is_accepted():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        link.RADIO_ACK_TIMEOUT_S = 0.05
+        link.RADIO_RETRY_PAUSE_S = (0.1, 0.1)
+        fake = FakeTransport()
+        link.attach(fake)
+        link.radio.add("fake")
+        link.routes["N01"] = "fake"
+
+        def reply(frame):
+            # The ACK arrives after the timeout, while the gateway pauses.
+            asyncio.get_running_loop().call_later(
+                0.08, fake.on_line, fake,
+                protocol.encode(Frame("ACK", "N01", 3, {"REF": str(frame.seq), "OK": "1"})))
+            return None
+
+        fake.reply = reply
+        await link.request("N01", "CMD", {"PUMP": 0})
+        return len(fake.sent)
+
+    assert run(scenario()) == 1
+
+
+def test_a_failed_write_is_retried():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        link.ACK_TIMEOUT_S = 0.05
+        fake = FakeTransport()
+        link.attach(fake)
+        link.routes["N01"] = "fake"
+        calls = {"n": 0}
+        real_send = fake.send
+
+        def flaky_send(line):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise ConnectionError("write timeout")
+            real_send(line)
+
+        fake.send = flaky_send
+        fake.reply = lambda frame: Frame("ACK", "N01", 4, {"REF": str(frame.seq), "OK": "1"})
+        await link.request("N01", "CMD", {"PUMP": 0})
+        return calls["n"]
+
+    assert run(scenario()) == 2
