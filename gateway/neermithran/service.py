@@ -250,6 +250,9 @@ class Gateway:
         node = self.db.get_node(node_id)
         return node.get("report_interval_s") if node else None
 
+    def _startup_grace(self, members: list[dict]) -> float:
+        return max((self._offline_after(n) for n in members), default=MIN_OFFLINE_S)
+
     def _offline_after(self, node: dict) -> float:
         interval = node.get("report_interval_s") or 5
         return max(MIN_OFFLINE_S, interval * 3)
@@ -541,6 +544,7 @@ class Gateway:
                 if fresh and reading["tank_pct"] is not None:
                     tank_pct = reading["tank_pct"]
 
+        z_pump_known = pump_node is not None
         soil = round(sum(soil_values) / len(soil_values), 1) if soil_values else None
         virtual_soil = self.demo.soil_for(zone_id)
         if virtual_soil is not None and soil is not None:
@@ -585,13 +589,16 @@ class Gateway:
             "error": runtime.last_error,
         }
 
-        if decision.reason != runtime.last_reason and decision.level != "info":
-            self.event(decision.level, "decision", f"{zone['name']}: {decision.reason}", zone_id=zone_id)
-        if decision.reason != runtime.last_reason:
+        # Right after a restart nodes have not reported yet; give them the
+        # offline timeout before warning that the pump node is missing.
+        starting = not z_pump_known and now - self.started_at < self._startup_grace(members)
+        if not starting and decision.reason != runtime.last_reason:
+            if decision.level != "info":
+                self.event(decision.level, "decision", f"{zone['name']}: {decision.reason}", zone_id=zone_id)
             saved = self.db.get_setting("zone_last_reason", {}) or {}
             saved[zone_id] = decision.reason
             self.db.set_setting("zone_last_reason", saved)
-        runtime.last_reason = decision.reason
+            runtime.last_reason = decision.reason
 
         if pump_node is not None and decision.want_on is not None:
             await self._actuate(zone, runtime, pump_node["id"], decision.want_on, decision.reason, now)
