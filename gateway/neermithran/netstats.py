@@ -23,6 +23,7 @@ RESTART_GAP = 1000         # a jump this large is a restart, not lost frames
 LATE_WINDOW = 16           # a step back this small is a late frame, not a restart
 SEQ_MOD = 0x10000
 KEEP_CONFIRMS = 50
+KEEP_RSSI = 12             # signal strength: average of the last ~minute at 5 s reports
 
 
 @dataclass
@@ -44,6 +45,7 @@ class NodeLink:
     failed: int = 0
     retries: int = 0
     confirm_ms: deque = field(default_factory=lambda: deque(maxlen=KEEP_CONFIRMS))
+    rssi: deque = field(default_factory=lambda: deque(maxlen=KEEP_RSSI))  # (ts, dBm)
 
 
 def _pct(received: int, missed: int) -> float | None:
@@ -122,6 +124,9 @@ class LinkStats:
         while link.recent and now - link.recent[0][0] > WINDOW_S:
             link.recent.popleft()
 
+    def on_rssi(self, node_id: str, dbm: int, now: float) -> None:
+        self._node(node_id).rssi.append((now, dbm))
+
     def reset(self) -> None:
         self.nodes.clear()
         self.since = None
@@ -152,6 +157,8 @@ class LinkStats:
             "retries": link.retries,
             "confirm_ms_median": round(statistics.median(confirms), 1) if confirms else None,
             "confirm_ms_max": round(confirms[-1], 1) if confirms else None,
+            "rssi_dbm": link.rssi[-1][1] if link.rssi else None,
+            "rssi_avg_dbm": round(statistics.mean(d for _, d in link.rssi), 1) if link.rssi else None,
         }
 
     def view(self, now: float) -> list[dict]:

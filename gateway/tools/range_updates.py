@@ -20,6 +20,29 @@ import httpx
 DEFAULT_DB = Path(__file__).resolve().parents[2] / "data" / "neermithran.db"
 
 
+def signal_label(dbm: float) -> str:
+    """Rough words for a LoRa RSSI at 2.4 kbps (the E220 still decodes near -120 dBm)."""
+    if dbm >= -80:
+        return "very strong"
+    if dbm >= -100:
+        return "good"
+    if dbm >= -115:
+        return "fair"
+    return "weak, near the edge"
+
+
+def signal_text(con: sqlite3.Connection, node: str, since: float) -> str | None:
+    try:
+        rows = [r[0] for r in con.execute(
+            "SELECT dbm FROM rssi WHERE node_id = ? AND ts >= ? ORDER BY ts", (node, since))]
+    except sqlite3.OperationalError:  # database from before signal strength was recorded
+        return None
+    if not rows:
+        return None
+    avg = sum(rows) / len(rows)
+    return f"Signal: {rows[-1]} dBm (avg {avg:.0f}, {signal_label(avg)})"
+
+
 def status_text(con: sqlite3.Connection, node: str, every_s: float, started: float) -> str:
     now = time.time()
     interval = con.execute("SELECT report_interval_s FROM nodes WHERE id = ?", (node,)).fetchone()
@@ -40,9 +63,11 @@ def status_text(con: sqlite3.Connection, node: str, every_s: float, started: flo
         state = "⚠️ link WEAK"
     else:
         state = "❌ link LOST"
+    signal = signal_text(con, node, now - every_s)
     return (f"📡 {clock} {node}: {state}\n"
             f"Packets in the last {window}: {got} of ~{expected}\n"
-            f"Last packet: {heard} ({ago:.0f} s ago)\n"
+            + (f"{signal}\n" if signal else "")
+            + f"Last packet: {heard} ({ago:.0f} s ago)\n"
             f"Total since start: {total}")
 
 

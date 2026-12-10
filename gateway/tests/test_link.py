@@ -271,3 +271,26 @@ def test_a_failed_write_is_retried():
         return calls["n"]
 
     assert run(scenario()) == 2
+
+
+def test_rssi_line_is_credited_to_the_node_just_heard():
+    seen = []
+
+    async def scenario():
+        link = LinkManager(lambda frame, t: None)
+        link.on_rssi = lambda node, dbm: seen.append((node, dbm))
+        fake = FakeTransport()
+        link.attach(fake)
+        fake.on_line(fake, "# RSSI -60")          # before any frame: nobody to credit
+        fake.on_line(fake, protocol.encode(Frame("TEL", "N01", 1, {"SR": "600"})))
+        fake.on_line(fake, "# RSSI -87")
+        fake.on_line(fake, protocol.encode(Frame("TEL", "N01", 2, {"SR": "600"})))
+        fake.on_line(fake, "# RSSI -93")
+        return link
+
+    link = run(scenario())
+    assert seen == [("N01", -87), ("N01", -93)]
+    view = link.stats.view(0)[0]
+    assert view["rssi_dbm"] == -93
+    assert view["rssi_avg_dbm"] == -90
+    assert link.log_lines == []                  # RSSI lines don't flood the log

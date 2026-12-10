@@ -8,6 +8,9 @@
 // Wiring: docs/wiring.md (same E220 wiring as the node).
 
 #include <SoftwareSerial.h>
+// The receiver's module adds one signal-strength (RSSI) byte after every
+// packet it receives; the nodes' modules do not.
+#define E220_REG3 0x83
 #include "e220.h"
 
 #define LORA_RX_PIN 4   // Nano pin connected to E220 TXD
@@ -18,7 +21,8 @@
 #define BAUD 9600
 #define LINE_MAX 128
 
-// 1 = write the NeerMithran radio settings (channel 16, 2.4 kbps, 22 dBm)
+// 1 = write the NeerMithran radio settings (channel 16, 2.4 kbps, 22 dBm,
+//     RSSI byte on)
 //     into a new E220 module, then stop. Flash once with 1, then again with 0.
 // 0 = normal use. In testing (Dec 2026) the module stopped passing received
 //     packets after the receiver had been through configuration mode at
@@ -39,24 +43,58 @@ void blink() {
 }
 
 // Forward whole lines only, so radio frames and our own '#' status lines
-// never interleave on the USB side.
-void pump(Stream &in, Stream &out, char *buf, uint8_t &len) {
-  while (in.available()) {
-    char c = (char)in.read();
-    if (c == '\r') continue;
-    if (c == '\n') {
-      if (len > 0) {
-        buf[len] = '\0';
-        out.print(buf);
-        out.print('\n');
-        blink();
-      }
-      len = 0;
-    } else if (len < LINE_MAX) {
-      buf[len++] = c;
-    } else {
-      len = 0;  // overlong garbage: drop it
+// never interleave on the USB side. Returns true when a line was completed.
+bool feed(char c, Stream &out, char *buf, uint8_t &len) {
+  if (c == '\r') return false;
+  if (c == '\n') {
+    bool sent = len > 0;
+    if (sent) {
+      buf[len] = '\0';
+      out.print(buf);
+      out.print('\n');
+      blink();
     }
+    len = 0;
+    return sent;
+  }
+  if (len < LINE_MAX) {
+    buf[len++] = c;
+  } else {
+    len = 0;  // overlong garbage: drop it
+  }
+  return false;
+}
+
+void pump(Stream &in, Stream &out, char *buf, uint8_t &len) {
+  while (in.available()) feed((char)in.read(), out, buf, len);
+}
+
+// From the radio: the module hands over a received packet as one burst of
+// bytes and, with the RSSI byte on, adds the signal strength as the burst's
+// last byte. Every NeerMithran frame ends in '\n', so a byte that ends a
+// burst right after a completed line is the RSSI byte. It is reported as
+// "# RSSI -87" (dBm). Without the RSSI byte (module not reconfigured) the
+// burst simply ends in '\n' and nothing changes.
+#define BURST_GAP_MS 8
+int held = -1;              // last byte of the burst so far, not yet handled
+bool lineJustEnded = false;
+unsigned long heldAt = 0;
+
+void pumpRadio() {
+  while (lora.available()) {
+    if (held >= 0) lineJustEnded = feed((char)held, Serial, fromRadio, fromRadioLen);
+    held = lora.read();
+    heldAt = millis();
+  }
+  if (held >= 0 && millis() - heldAt >= BURST_GAP_MS) {
+    if (held != '\n' && lineJustEnded && fromRadioLen == 0) {
+      Serial.print(F("# RSSI "));
+      Serial.println(-(256 - held));
+    } else {
+      lineJustEnded = feed((char)held, Serial, fromRadio, fromRadioLen);
+    }
+    held = -1;
+    lineJustEnded = false;
   }
 }
 
@@ -84,7 +122,7 @@ void setup() {
 }
 
 void loop() {
-  pump(lora, Serial, fromRadio, fromRadioLen);
+  pumpRadio();
   pump(Serial, lora, fromHost, fromHostLen);
   if (ledOffAt && (long)(millis() - ledOffAt) >= 0) {
     digitalWrite(LED_PIN, LOW);
