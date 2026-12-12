@@ -358,7 +358,7 @@ class RangeTest:
             f"Farthest point a packet was heard: {far}\n"
             f"Weakest signal heard: {weakest}\n"
             f"Packets heard: {s['packets']} of ~{s['expected']}\n"
-            "Every point is saved on the gateway: Range test page → Download CSV."
+            "Every point is saved: dashboard → Network → Range tests (CSV)."
         )
 
     async def _tick_loop(self) -> None:
