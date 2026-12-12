@@ -87,6 +87,24 @@ trees. First test with RSSI recorded for every packet.
 Next: receiver raised 2-3 m on a USB extension away from the laptop; node on
 a power bank with a low-current mode.
 
+### Straight line — 12 Dec 2026, 18:32–18:50
+
+Same receiver setup as the park walk, walking out in a straight line from it.
+
+| Time | Packets per minute (of 12) | Signal |
+|---|---|---|
+| 18:32–18:34, near the receiver | 11–12 | -48 to -88 dBm |
+| 18:35–18:40, walking out to the edge | 2–9 | down to -107 dBm |
+| 18:41–18:42 | 0 | — |
+| 18:43–18:44, at the edge | 2–4 | -105 to -107 dBm |
+| 18:45–18:50, walking back | 8–12 | -106 → -48 dBm |
+
+- Edge at about 120 m (400 ft on the map), against about 100 m on the park
+  walk: a clearer straight path gives about 20 % more range.
+- The decode floor was again -107 dBm, so it does not depend on the route.
+- The new restart warning fired at 18:43:08, in the middle of the 3-minute
+  silence at the edge: part of that gap was the node losing power, not range.
+
 ## Commands over LoRa — 7 Dec 2026, 00:25
 
 `gateway/tools/lora_cmd_test.py COM10 --interval 5`: settings commands
