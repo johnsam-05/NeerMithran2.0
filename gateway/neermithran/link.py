@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -26,6 +27,9 @@ log = logging.getLogger(__name__)
 
 LineHandler = Callable[["Transport", str], None]
 
+
+
+RSSI_LINE = re.compile(r"#\s*RSSI\s+(-?\d+)\s*$")
 
 class Transport(Protocol):
     name: str
@@ -184,6 +188,8 @@ class LinkManager:
         self.interval_for: Callable[[str], float | None] = lambda node: None
         self._node_locks: dict[str, asyncio.Lock] = {}
         self.stats = LinkStats()
+        self.last_radio_node: dict[str, str] = {}     # transport -> node of its last frame
+        self.on_rssi: Callable[[str, int], None] | None = None
 
     # ---- transports -------------------------------------------------------
     def attach(self, transport: Transport) -> None:
@@ -220,6 +226,17 @@ class LinkManager:
     # ---- inbound ------------------------------------------------------------
     def _handle_line(self, transport: Transport, line: str) -> None:
         if not line.lstrip().startswith("$"):
+            rssi = RSSI_LINE.match(line)
+            if rssi:
+                # The receiver's report of the signal strength of the packet
+                # it has just passed on.
+                node = self.last_radio_node.get(transport.name)
+                if node:
+                    dbm = int(rssi.group(1))
+                    self.stats.on_rssi(node, dbm, time.time())
+                    if self.on_rssi:
+                        self.on_rssi(node, dbm)
+                return
             if "LoRa receiver" in line:
                 self.radio.add(transport.name)
             self.log_lines = (self.log_lines + [f"{transport.name}: {line}"])[-50:]
@@ -232,6 +249,7 @@ class LinkManager:
             return
         self.frames_in += 1
         self.routes[frame.node] = transport.name
+        self.last_radio_node[transport.name] = frame.node
         self.last_heard[frame.node] = time.monotonic()
         self.stats.on_frame(frame.node, frame.seq, len(line.strip()) + 1, transport.name, time.time())
 

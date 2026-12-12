@@ -52,6 +52,17 @@ and low, buildings and people block a street-level path, and the stock
 antennas. Next test: the same walk with the receiver antenna at an upper
 window or on the roof, to see how much height alone adds.
 
+### Walk back — 10 Dec 2026, evening
+
+Same node and settings, walking from the office back towards home. The first
+packet arrived at 20:22:01, at about **100 m** from the receiver (user's
+measurement) — the same distance at which the link was lost in the morning.
+From then until 20:48:50: 314 of ~323 reports received (97 %), with gaps
+of 10–20 s only in the first two minutes.
+
+So the link edge is about 100 m in both directions on this street with the
+receiver indoors.
+
 ## Commands over LoRa — 7 Dec 2026, 00:25
 
 `gateway/tools/lora_cmd_test.py COM10 --interval 5`: settings commands

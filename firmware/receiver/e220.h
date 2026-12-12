@@ -17,7 +17,12 @@
 //  REG1 0x00         : 200-byte sub-packets, 22 dBm
 //  REG2 channel
 //  REG3 0x03         : transparent mode, no RSSI byte, no LBT
-static const uint8_t E220_WANTED[6] = {0x00, 0x00, 0x62, 0x00, E220_CHANNEL, 0x03};
+//       0x83         : the same plus an RSSI byte after every received
+//                      packet (the receiver sets E220_REG3 to this)
+#ifndef E220_REG3
+#define E220_REG3 0x03
+#endif
+static const uint8_t E220_WANTED[6] = {0x00, 0x00, 0x62, 0x00, E220_CHANNEL, E220_REG3};
 
 // Wait until the module has been quiet for `quietMs` (or `maxMs` passed),
 // dropping whatever it sent: echoes of earlier commands, boot noise.

@@ -83,6 +83,7 @@ class Gateway:
         self.auth = Auth(self.db)
         self.link = LinkManager(self.on_frame, self.on_link_down)
         self.link.interval_for = self._report_interval
+        self.link.on_rssi = self.db.add_rssi
         self.insights = Insights(self.db, self.location, lambda level, msg: self.event(level, "weather", msg))
         self.weather = WeatherService(self.db, self.location, self.insights.predict_tomorrow)
         self.demo = Demo(self)
@@ -249,6 +250,9 @@ class Gateway:
     def _report_interval(self, node_id: str) -> float | None:
         node = self.db.get_node(node_id)
         return node.get("report_interval_s") if node else None
+
+    def _startup_grace(self, members: list[dict]) -> float:
+        return max((self._offline_after(n) for n in members), default=MIN_OFFLINE_S)
 
     def _offline_after(self, node: dict) -> float:
         interval = node.get("report_interval_s") or 5
@@ -422,7 +426,13 @@ class Gateway:
 
     # ---- zones ------------------------------------------------------------------------
     def zone_runtime(self, zone_id: str) -> ZoneRuntime:
-        return self.zones.setdefault(zone_id, ZoneRuntime())
+        runtime = self.zones.get(zone_id)
+        if runtime is None:
+            # Remember the last alert across restarts, so a restart does not
+            # repeat a warning the user already got.
+            saved = self.db.get_setting("zone_last_reason", {}) or {}
+            runtime = self.zones[zone_id] = ZoneRuntime(last_reason=saved.get(zone_id, ""))
+        return runtime
 
     def zone_members(self, zone_id: str) -> list[dict]:
         return [
@@ -535,6 +545,7 @@ class Gateway:
                 if fresh and reading["tank_pct"] is not None:
                     tank_pct = reading["tank_pct"]
 
+        z_pump_known = pump_node is not None
         soil = round(sum(soil_values) / len(soil_values), 1) if soil_values else None
         virtual_soil = self.demo.soil_for(zone_id)
         if virtual_soil is not None and soil is not None:
@@ -579,9 +590,16 @@ class Gateway:
             "error": runtime.last_error,
         }
 
-        if decision.reason != runtime.last_reason and decision.level != "info":
-            self.event(decision.level, "decision", f"{zone['name']}: {decision.reason}", zone_id=zone_id)
-        runtime.last_reason = decision.reason
+        # Right after a restart nodes have not reported yet; give them the
+        # offline timeout before warning that the pump node is missing.
+        starting = not z_pump_known and now - self.started_at < self._startup_grace(members)
+        if not starting and decision.reason != runtime.last_reason:
+            if decision.level != "info":
+                self.event(decision.level, "decision", f"{zone['name']}: {decision.reason}", zone_id=zone_id)
+            saved = self.db.get_setting("zone_last_reason", {}) or {}
+            saved[zone_id] = decision.reason
+            self.db.set_setting("zone_last_reason", saved)
+            runtime.last_reason = decision.reason
 
         if pump_node is not None and decision.want_on is not None:
             await self._actuate(zone, runtime, pump_node["id"], decision.want_on, decision.reason, now)
