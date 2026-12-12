@@ -23,6 +23,7 @@ from .auth import Auth
 from .insights import Insights
 from .simulator import SimulatorTransport
 from .smoothing import MedianFilter
+from .rangetest import RangeTest
 from .telegram import TelegramBot
 from .threshold import CROPS, base_for, compute_threshold
 from .weather import WeatherService
@@ -83,7 +84,7 @@ class Gateway:
         self.auth = Auth(self.db)
         self.link = LinkManager(self.on_frame, self.on_link_down)
         self.link.interval_for = self._report_interval
-        self.link.on_rssi = self.db.add_rssi
+        self.link.on_rssi = self._on_rssi
         self.link.on_restart = self._on_node_restart
         self.insights = Insights(self.db, self.location, lambda level, msg: self.event(level, "weather", msg))
         self.weather = WeatherService(self.db, self.location, self.insights.predict_tomorrow)
@@ -93,6 +94,7 @@ class Gateway:
         self.last_faults: dict[str, int] = {}
         self.smooth = MedianFilter()
         self.telegram = TelegramBot(self)
+        self.rangetest = RangeTest(self)
         self.started_at = time.time()
         self._tasks: list[asyncio.Task] = []
 
@@ -110,6 +112,7 @@ class Gateway:
     async def stop(self) -> None:
         for task in self._tasks:
             task.cancel()
+        await self.rangetest.stop()
         await self.telegram.stop()
         self.demo.shutdown()
         self.link.stop()
@@ -329,8 +332,13 @@ class Gateway:
             await self._send_config(node_id, {"DRY": wanted})
 
     # ---- inbound frames -----------------------------------------------------------
+    def _on_rssi(self, node_id: str, dbm: int) -> None:
+        self.db.add_rssi(node_id, dbm)
+        self.rangetest.on_rssi(node_id, dbm)
+
     def on_frame(self, frame: Frame, transport: Transport) -> None:
         simulated = transport.name == "simulator"
+        self.rangetest.on_frame(frame.node, frame.seq)
         node = self.db.get_node(frame.node)
         if self.demo.drops_frames_from(node):
             return  # demo "field unit failure": behave as if nothing arrived

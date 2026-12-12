@@ -447,6 +447,41 @@ def create_app(gateway: Gateway) -> FastAPI:
     async def link_log():
         return gateway.link.log_lines
 
+    # ---- range tests (phone app) -------------------------------------------------
+    @app.get("/api/range")
+    async def range_overview():
+        rt = gateway.rangetest
+        return {"live": rt.status(), "link": rt.link(), "sessions": gateway.db.range_sessions()}
+
+    @app.get("/api/range/{session_id}")
+    async def range_session(session_id: int):
+        points = gateway.rangetest.session_points(session_id)
+        if points is None:
+            not_found("range test")
+        return points
+
+    @app.get("/api/range/{session_id}/points.csv")
+    async def range_csv(session_id: int):
+        points = gateway.rangetest.session_points(session_id)
+        if points is None:
+            not_found("range test")
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(["kind", "time", "seq", "dbm", "lat", "lon", "gps_acc_m", "distance_m", "heard"])
+        stamp = lambda ts: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts))  # noqa: E731
+        for p in points["packets"]:
+            writer.writerow(["packet", stamp(p["ts"]), p["seq"], p["dbm"], p["lat"], p["lon"],
+                             p["gps_acc_m"], p["distance_m"], 1])
+        for f in points["track"]:
+            writer.writerow(["gps", stamp(f["ts"]), "", "", f["lat"], f["lon"], f["acc"], f["distance_m"],
+                             int(f["heard"])])
+        filename = f"neermithran-range-{session_id}.csv"
+        return PlainTextResponse(
+            out.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
     # ---- network health & capacity planner ---------------------------------------
     @app.get("/api/network")
     async def network():

@@ -2,10 +2,10 @@
 // Dataviz: one series (delivery % vs number of nodes), one y-axis, no legend
 // (the title names it), dashed reference lines, crosshair tooltip.
 
-import { Calculator, RadioTower, RotateCcw } from "lucide-react";
+import { Calculator, Download, MapPin, RadioTower, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { api, type NetworkHealth, type NetworkPlan, type NodeLinkStats } from "../api";
+import { api, type NetworkHealth, type NetworkPlan, type NodeLinkStats, type RangeOverview, type RangePoints } from "../api";
 import { useAuth } from "../auth";
 import { ago, dateTime } from "../format";
 import { Notice, StatusIcon, type Tone } from "../components/ui";
@@ -381,6 +381,95 @@ function CapacityPlanner({ measuredBytes }: { measuredBytes: number | null }) {
   );
 }
 
+// ---- range tests with the phone app -------------------------------------------------
+function farthest(points: RangePoints | undefined) {
+  const d = points?.packets.map((p) => p.distance_m).filter((v): v is number => v !== null) ?? [];
+  return d.length ? Math.max(...d) : null;
+}
+
+function weakest(points: RangePoints | undefined) {
+  const d = points?.packets.map((p) => p.dbm).filter((v): v is number => v !== null) ?? [];
+  return d.length ? Math.min(...d) : null;
+}
+
+function RangeTests() {
+  const [data, setData] = useState<RangeOverview | null>(null);
+  const [details, setDetails] = useState<Record<number, RangePoints>>({});
+
+  useEffect(() => {
+    const load = () => api.rangeTests().then(setData).catch(() => undefined);
+    load();
+    const timer = window.setInterval(load, 10000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    data?.sessions.slice(0, 10).forEach((s) => {
+      if (details[s.id] && s.stopped) return;
+      api.rangeTest(s.id).then((p) => setDetails((d) => ({ ...d, [s.id]: p }))).catch(() => undefined);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+
+  return (
+    <section className="card stack">
+      <div className="card-head" style={{ marginBottom: 0 }}>
+        <div className="title">
+          <MapPin size={18} />
+          <h2>Range tests</h2>
+        </div>
+        {data?.live.active && <span className="small">Running now: {data.live.link}</span>}
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>
+        Walk away from the receiver with the node and the NeerMithran Range phone app (send /rangetest to the bot).
+        Every packet heard is matched to where the phone was, so each test shows how far the link really reaches.
+      </p>
+      {!data ? (
+        <div className="empty small">Loading…</div>
+      ) : data.sessions.length === 0 ? (
+        <div className="empty small">No range tests yet.</div>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Test</th>
+                <th>Started</th>
+                <th>Node</th>
+                <th>Packets</th>
+                <th>Farthest heard</th>
+                <th>Weakest signal</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.sessions.map((s) => {
+                const far = farthest(details[s.id]);
+                const weak = weakest(details[s.id]);
+                return (
+                  <tr key={s.id}>
+                    <td className="tabular">#{s.id}{!s.stopped && " (running)"}</td>
+                    <td>{dateTime(s.started)}</td>
+                    <td>{s.node_id}</td>
+                    <td className="tabular">{s.packets}</td>
+                    <td className="tabular">{far === null ? "—" : `${far.toFixed(0)} m`}</td>
+                    <td className="tabular">{weak === null ? "—" : `${weak} dBm`}</td>
+                    <td>
+                      <a className="btn small" href={`/api/range/${s.id}/points.csv`} download>
+                        <Download size={13} /> CSV
+                      </a>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function Network() {
   const [data, setData] = useState<NetworkHealth | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -411,6 +500,7 @@ export function Network() {
     <div className="stack">
       {error && <Notice tone="critical">{error}</Notice>}
       <LinkQuality data={data} onReset={reset} />
+      <RangeTests />
       <CapacityPlanner measuredBytes={data?.avg_frame_bytes ?? null} />
     </div>
   );
