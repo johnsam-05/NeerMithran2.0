@@ -190,6 +190,7 @@ class LinkManager:
         self.stats = LinkStats()
         self.last_radio_node: dict[str, str] = {}     # transport -> node of its last frame
         self.on_rssi: Callable[[str, int], None] | None = None
+        self.on_restart: Callable[[str], None] | None = None  # node rebooted (its sequence started over)
 
     # ---- transports -------------------------------------------------------
     def attach(self, transport: Transport) -> None:
@@ -251,7 +252,10 @@ class LinkManager:
         self.routes[frame.node] = transport.name
         self.last_radio_node[transport.name] = frame.node
         self.last_heard[frame.node] = time.monotonic()
+        restarts = self.stats._node(frame.node).restarts
         self.stats.on_frame(frame.node, frame.seq, len(line.strip()) + 1, transport.name, time.time())
+        if self.stats._node(frame.node).restarts > restarts and self.on_restart:
+            self.on_restart(frame.node)
 
         if frame.type == protocol.ACK:
             ref = frame.get_int("REF")

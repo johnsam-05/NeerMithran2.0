@@ -63,6 +63,8 @@ HELP = """NeerMithran farm bot
 /pump off [field] – stop the pump
 /auto [field] – back to automatic watering
 /alerts on|off – warnings on this phone
+/rangetest – link for the range-test phone app
+/rangestop – end a range test
 /unlink – disconnect this chat
 
 You can also just ask a question, like "is the soil dry?"."""
@@ -399,6 +401,10 @@ class TelegramBot:
             return self._auto(args, user.display_name), None
         if command == "alerts":
             return self._alerts(chat_id, args), None
+        if command == "rangetest":
+            return await self.gw.rangetest.open(chat_id), None
+        if command == "rangestop":
+            return await self.gw.rangetest.stop(user.display_name), None
         if command == "unlink":
             self.db.unlink_chat(chat_id)
             self._history.pop(chat_id, None)

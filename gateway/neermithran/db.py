@@ -120,6 +120,32 @@ CREATE TABLE IF NOT EXISTS telegram_chats (
     alerts     INTEGER NOT NULL DEFAULT 1,
     linked_at  REAL NOT NULL
 );
+-- Range tests: a phone walks away from the receiver and reports its GPS
+-- position; every packet the gateway hears is matched to where the phone was.
+CREATE TABLE IF NOT EXISTS range_sessions (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    node_id   TEXT NOT NULL,
+    started   REAL NOT NULL,
+    stopped   REAL,
+    home_lat  REAL NOT NULL,
+    home_lon  REAL NOT NULL,
+    home_acc  REAL
+);
+CREATE TABLE IF NOT EXISTS range_fixes (
+    session_id  INTEGER NOT NULL,
+    ts          REAL NOT NULL,
+    lat         REAL NOT NULL,
+    lon         REAL NOT NULL,
+    acc         REAL
+);
+CREATE INDEX IF NOT EXISTS idx_range_fixes ON range_fixes(session_id, ts);
+CREATE TABLE IF NOT EXISTS range_packets (
+    session_id  INTEGER NOT NULL,
+    ts          REAL NOT NULL,
+    seq         INTEGER,
+    dbm         INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_range_packets ON range_packets(session_id, ts);
 """
 
 NODE_FIELDS = {
@@ -249,6 +275,56 @@ class Database:
     def add_rssi(self, node_id: str, dbm: int) -> None:
         self.conn.execute("INSERT INTO rssi(node_id, ts, dbm) VALUES(?,?,?)", (node_id, time.time(), dbm))
         self.conn.commit()
+
+    # ---- range tests --------------------------------------------------------
+    def create_range_session(self, node_id: str, lat: float, lon: float, acc: float | None) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO range_sessions(node_id, started, home_lat, home_lon, home_acc) VALUES(?,?,?,?,?)",
+            (node_id, time.time(), lat, lon, acc),
+        )
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def end_range_session(self, session_id: int) -> None:
+        self.conn.execute("UPDATE range_sessions SET stopped=? WHERE id=? AND stopped IS NULL", (time.time(), session_id))
+        self.conn.commit()
+
+    def add_range_fixes(self, session_id: int, fixes: list[tuple[float, float, float, float | None]]) -> None:
+        self.conn.executemany(
+            "INSERT INTO range_fixes(session_id, ts, lat, lon, acc) VALUES(?,?,?,?,?)",
+            [(session_id, *f) for f in fixes],
+        )
+        self.conn.commit()
+
+    def add_range_packet(self, session_id: int, ts: float, seq: int | None, dbm: int | None) -> None:
+        self.conn.execute(
+            "INSERT INTO range_packets(session_id, ts, seq, dbm) VALUES(?,?,?,?)", (session_id, ts, seq, dbm)
+        )
+        self.conn.commit()
+
+    def set_range_packet_dbm(self, session_id: int, ts: float, dbm: int) -> None:
+        self.conn.execute("UPDATE range_packets SET dbm=? WHERE session_id=? AND ts=?", (dbm, session_id, ts))
+        self.conn.commit()
+
+    def range_sessions(self) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT s.*, (SELECT COUNT(*) FROM range_packets p WHERE p.session_id=s.id) AS packets, "
+            "(SELECT COUNT(*) FROM range_fixes f WHERE f.session_id=s.id) AS fixes "
+            "FROM range_sessions s ORDER BY s.started DESC"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def range_session(self, session_id: int) -> dict | None:
+        row = self.conn.execute("SELECT * FROM range_sessions WHERE id=?", (session_id,)).fetchone()
+        return dict(row) if row else None
+
+    def range_fixes(self, session_id: int) -> list[tuple[float, float, float, float | None]]:
+        return [tuple(r) for r in self.conn.execute(
+            "SELECT ts, lat, lon, acc FROM range_fixes WHERE session_id=? ORDER BY ts", (session_id,))]
+
+    def range_packets(self, session_id: int) -> list[tuple[float, int | None, int | None]]:
+        return [tuple(r) for r in self.conn.execute(
+            "SELECT ts, seq, dbm FROM range_packets WHERE session_id=? ORDER BY ts", (session_id,))]
 
     # ---- events -----------------------------------------------------------
     def add_event(

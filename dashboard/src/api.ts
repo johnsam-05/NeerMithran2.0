@@ -395,6 +395,29 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return res.json() as Promise<T>;
 }
 
+export interface RangeSession {
+  id: number;
+  node_id: string;
+  started: number;
+  stopped: number | null;
+  home_lat: number;
+  home_lon: number;
+  packets: number;
+  fixes: number;
+}
+
+export interface RangeOverview {
+  live: { active: boolean; session: number | null; link: string; distance_m: number | null; farthest_heard_m: number | null; last_dbm: number | null; packets: number };
+  link: string | null;
+  sessions: RangeSession[];
+}
+
+export interface RangePoints {
+  session: RangeSession;
+  packets: { ts: number; seq: number | null; dbm: number | null; distance_m: number | null }[];
+  track: { ts: number; distance_m: number | null; heard: boolean }[];
+}
+
 export const api = {
   overview: () => request<Overview>("GET", "/api/overview"),
   readings: (nodeId: string, hours: number) =>
@@ -445,6 +468,8 @@ export const api = {
   insightsStatus: () => request<InsightsStatus>("GET", "/api/insights/status"),
   updateInsights: () => request<InsightsStatus>("POST", "/api/insights/update"),
   network: () => request<NetworkHealth>("GET", "/api/network"),
+  rangeTests: () => request<RangeOverview>("GET", "/api/range"),
+  rangeTest: (id: number) => request<RangePoints>("GET", `/api/range/${id}`),
   resetNetwork: () => request<void>("POST", "/api/network/reset"),
   networkPlan: (p: { sf: number; bw: number; payload: number; interval: number; nodes: number }) =>
     request<NetworkPlan>(

@@ -28,6 +28,7 @@ working without internet.
 - [Link protocol](docs/protocol.md)
 - [Wiring](docs/wiring.md)
 - [Telegram bot](docs/telegram.md)
+- [Range test phone app](docs/range-app.md)
 - [Review demo script](docs/review-demo.md)
 - [Roadmap](docs/roadmap.md)
 
@@ -38,6 +39,7 @@ working without internet.
 | `firmware/` | Arduino sketches: field node and LoRa receiver |
 | `gateway/` | Python gateway: link, storage, weather, decision engine, API |
 | `dashboard/` | React web dashboard served by the gateway |
+| `range-app/` | Android app for LoRa range tests (GPS distance per packet) |
 | `docs/` | Architecture, protocol, wiring, demo notes |
 
 ## Quick start (Windows)
