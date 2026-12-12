@@ -89,7 +89,9 @@ a power bank with a low-current mode.
 
 ### Straight line — 12 Dec 2026, 18:32–18:50
 
-Same receiver setup as the park walk, walking out in a straight line from it.
+Same receiver setup as the park walk (receiver on a 10 cm USB cable beside
+the laptop), Node A again powered from the phone over OTG, walking out in a
+straight line from the receiver.
 
 | Time | Packets per minute (of 12) | Signal |
 |---|---|---|
@@ -99,8 +101,8 @@ Same receiver setup as the park walk, walking out in a straight line from it.
 | 18:43–18:44, at the edge | 2–4 | -105 to -107 dBm |
 | 18:45–18:50, walking back | 8–12 | -106 → -48 dBm |
 
-- Edge at about 120 m (400 ft on the map), against about 100 m on the park
-  walk: a clearer straight path gives about 20 % more range.
+- Edge at about 137 m (450 ft on the map), against about 100 m on the park
+  walk: a clearer straight path gives about a third more range.
 - The decode floor was again -107 dBm, so it does not depend on the route.
 - The new restart warning fired at 18:43:08, in the middle of the 3-minute
   silence at the edge: part of that gap was the node losing power, not range.
