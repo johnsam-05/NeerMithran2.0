@@ -63,6 +63,30 @@ of 10–20 s only in the first two minutes.
 So the link edge is about 100 m in both directions on this street with the
 receiver indoors.
 
+## Park walk with signal strength — 12 Dec 2026, 17:54–18:15
+
+Receiver on a park bench (low, beside the laptop), both antennas vertical.
+Node A powered from a phone over an OTG cable and carried away through the
+trees. First test with RSSI recorded for every packet.
+
+| Time | Packets per minute (of 12) | Signal |
+|---|---|---|
+| 17:54–18:01, walking out | 8–12 | -59 → -106 dBm |
+| 18:02–18:09, at the edge | 0–7 | -104 to -107 dBm |
+| 18:10–18:12, walking back | 11–12 | -107 → -71 dBm |
+| 18:13–18:15, beside the receiver | 0–6 | -51 to -57 dBm, then silent |
+
+- Edge at about 100 m (335 ft on the map), the same as the street walk.
+- No packet weaker than -107 dBm was ever decoded, although the module
+  should hear well below that at 2.4 kbps. Noise near the receiver (laptop,
+  USB) or the low antenna height likely costs 15-20 dB.
+- The silences at 18:13 and 18:15 happened at very strong signal, so they
+  were not range: the node lost power or reset (phone OTG). The gateway now
+  logs a warning when a node restarts, to tell the two apart next time.
+
+Next: receiver raised 2-3 m on a USB extension away from the laptop; node on
+a power bank with a low-current mode.
+
 ## Commands over LoRa — 7 Dec 2026, 00:25
 
 `gateway/tools/lora_cmd_test.py COM10 --interval 5`: settings commands
