@@ -5,7 +5,7 @@ For 2 soil nodes, 1 water node and 1 gateway, watering through **5 mm tube**
 set of sensors. Prices are approximate, without delivery; * = estimate, the
 rest are from online listings. Check the live price before paying.
 
-## Order 1: now, about ₹5,000
+## Order 1: now, about ₹5,400
 
 | Part | Qty | Approx. cost | Check before buying |
 |---|---|---|---|
@@ -22,8 +22,8 @@ rest are from online listings. Check the live price before paying.
 | T-joints and 8 mm to 5 mm reducers | 1 set | ₹150* | The pump's ports are about 8.5 mm outside |
 | TP4056 charger module **with protection** (6 pads) | 2 | ₹100* | Labels must include OUT+ and OUT- |
 | MT3608 booster module | 2 | ₹100* | Set to 5.2 V before use |
-| 18650 holder, PCB mount, single cell | 2 | ₹100* | Measured before the PCB is ordered |
-| 18650 cells | 2 | ₹400 | Known brand, from a trusted shop |
+| 18650 holder, single cell, with wires | 4 | ₹100* | Two per soil node, joined + to + and - to - |
+| 18650 cells | 4 | ₹800 | Known brand, all the same model, bought together |
 | Perfboard, wires, resistors, capacitors | - | ₹400* | 1 kΩ, 2 kΩ, 10 kΩ, 100 kΩ; 470 µF; 100 nF |
 
 ## Order 2: around 5 Jan, about ₹3,400

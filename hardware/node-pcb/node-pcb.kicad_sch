@@ -1,5 +1,5 @@
 (kicad_sch (version 20250610) (generator "eeschema") (generator_version "9.99") (uuid "4c10cd00-64b8-57ba-be3f-a438da32d8d1") (paper "A3")
-(title_block (title "NeerMithran universal node board") (date "2026-12-20") (rev "0.2") (company "Soil node / water node / gateway receiver")
+(title_block (title "NeerMithran universal node board") (date "2026-12-20") (rev "0.3") (company "Soil node / water node / gateway receiver")
  (comment 1 "Draft for review. Not yet ordered or tested."))
 (lib_symbols
 (symbol "Connector:Screw_Terminal_01x02"
@@ -2534,230 +2534,6 @@
   (pin passive line (at 12.7 2.54 180) (length 2.54) (name "B-" (effects (font (size 1.27 1.27)))) (number "4" (effects (font (size 1.27 1.27)))))
   (pin passive line (at 12.7 -2.54 180) (length 2.54) (name "OUT+" (effects (font (size 1.27 1.27)))) (number "5" (effects (font (size 1.27 1.27)))))
   (pin passive line (at 12.7 -7.62 180) (length 2.54) (name "OUT-" (effects (font (size 1.27 1.27)))) (number "6" (effects (font (size 1.27 1.27)))))))
-(symbol "Device:Battery_Cell"
-		(pin_numbers
-			(hide yes)
-		)
-		(pin_names
-			(offset 0)
-			(hide yes)
-		)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(duplicate_pin_numbers_are_jumpers no)
-		(property "Reference" "BT"
-			(at 2.54 2.54 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Value" "Battery_Cell"
-			(at 2.54 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-		(property "Footprint" ""
-			(at 0 1.524 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 0 1.524 90)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Single-cell battery"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Sim.Device" "V"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Sim.Type" "DC"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Sim.Pins" "1=+ 2=-"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "ki_keywords" "battery cell"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(symbol "Battery_Cell_0_1"
-			(rectangle
-				(start -2.286 1.778)
-				(end 2.286 1.524)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type outline)
-				)
-			)
-			(rectangle
-				(start -1.524 1.016)
-				(end 1.524 0.508)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type outline)
-				)
-			)
-			(polyline
-				(pts
-					(xy 0 1.778) (xy 0 2.54)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 0 0.762) (xy 0 0)
-				)
-				(stroke
-					(width 0)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 0.762 3.048) (xy 1.778 3.048)
-				)
-				(stroke
-					(width 0.254)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(polyline
-				(pts
-					(xy 1.27 3.556) (xy 1.27 2.54)
-				)
-				(stroke
-					(width 0.254)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-		)
-		(symbol "Battery_Cell_1_1"
-			(pin passive line
-				(at 0 5.08 270)
-				(length 2.54)
-				(name "+"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "1"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at 0 -2.54 90)
-				(length 2.54)
-				(name "-"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "2"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-		)
-		(embedded_fonts no)
-	)
 (symbol "Connector_Generic:Conn_01x02"
 		(pin_names
 			(offset 1.016)
@@ -3739,7 +3515,7 @@
   (instances (project "node-pcb" (path "/4c10cd00-64b8-57ba-be3f-a438da32d8d1" (reference "#PWR31") (unit 1)))))
 (rectangle (start 12.7 210.82) (end 284.48 284.48) (stroke (width 0.2) (type dash) (color 27 115 133 1)) (fill (type none)) (uuid "7d56dc44-bf26-5c57-9186-5302b55d260a"))
 (text "8  SOLAR, CHARGER AND BATTERY" (exclude_from_sim no) (at 14.7 214.82 0) (effects (font (size 2.4 2.4) (thickness 0.4) (bold yes) (color 16 48 43 1)) (justify left)) (uuid "80f05dd0-7562-5851-91da-7ef8633b3c92"))
-(text "Panel: 5.8 V, 567 mA, 7 V open circuit (the TP4056 limit is 8 V). Set the MT3608 to 5.2 V BEFORE fitting the power jumper.\nB- is not GND: the charger's protection sits between them." (exclude_from_sim no) (at 14.7 282.48 0) (effects (font (size 1.5 1.5) (color 90 105 100 1)) (justify left bottom)) (uuid "1c5ae917-576d-5601-983f-ef93ef8d63e7"))
+(text "Panel: 5.8 V, 567 mA, 7 V open circuit (the TP4056 limit is 8 V). Set the MT3608 to 5.2 V BEFORE fitting the power jumper.\nBattery: one cell, or cells in PARALLEL (4.2 V full). Never in series. B- is not GND: the charger's protection sits between them." (exclude_from_sim no) (at 14.7 282.48 0) (effects (font (size 1.5 1.5) (color 90 105 100 1)) (justify left bottom)) (uuid "1c5ae917-576d-5601-983f-ef93ef8d63e7"))
 (symbol (lib_id "Connector:Screw_Terminal_01x02") (at 33.02 238.76 180) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "39455987-7eb4-5830-bc13-b33fe085d145")
   (property "Reference" "J8" (at 33.02 233.68 0) (effects (font (size 1.27 1.27))))
   (property "Value" "SOLAR" (at 33.02 243.84 0) (effects (font (size 1.27 1.27))))
@@ -3812,19 +3588,19 @@
   (property "Description" "" (at 129.54 246.38 0) (hide yes) (effects (font (size 1.27 1.27))))
   (pin "1" (uuid "9e489f53-88c6-5762-88fc-37c09b70cba8"))
   (instances (project "node-pcb" (path "/4c10cd00-64b8-57ba-be3f-a438da32d8d1" (reference "#PWR34") (unit 1)))))
-(symbol (lib_id "Device:Battery_Cell") (at 162.56 238.76 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "589d22e3-8574-58b0-aed0-6fb913fbfd75")
-  (property "Reference" "BT1" (at 167.64 236.22 0) (effects (font (size 1.27 1.27))))
-  (property "Value" "18650" (at 168.91 238.76 0) (effects (font (size 1.27 1.27))))
-  (property "Footprint" "Battery:BatteryHolder_MPD_BH-18650-PC" (at 162.56 238.76 0) (hide yes) (effects (font (size 1.27 1.27))))
+(symbol (lib_id "Connector_Generic:Conn_01x02") (at 162.56 238.76 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "3aa09407-a888-5de4-853c-852e327d8ae3")
+  (property "Reference" "J7" (at 162.56 234.95 0) (effects (font (size 1.27 1.27))))
+  (property "Value" "BATTERY 4.2V MAX" (at 162.56 245.11 0) (effects (font (size 1.27 1.27))))
+  (property "Footprint" "Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical" (at 162.56 238.76 0) (hide yes) (effects (font (size 1.27 1.27))))
   (property "Datasheet" "" (at 162.56 238.76 0) (hide yes) (effects (font (size 1.27 1.27))))
   (property "Description" "" (at 162.56 238.76 0) (hide yes) (effects (font (size 1.27 1.27))))
-  (pin "1" (uuid "01d879d8-947f-58df-b772-4b563c97148a"))
-  (pin "2" (uuid "065d1347-ce66-5178-8310-6e6d9b5123e8"))
-  (instances (project "node-pcb" (path "/4c10cd00-64b8-57ba-be3f-a438da32d8d1" (reference "BT1") (unit 1)))))
-(wire (pts (xy 162.56 233.68) (xy 162.56 231.14)) (stroke (width 0) (type default)) (uuid "90f4c6ea-c259-5441-903c-95f4a19d0238"))
-(label "CELL+" (at 162.56 231.14 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "9585f6c0-9704-5782-8e4c-79e98998667a"))
-(wire (pts (xy 162.56 241.3) (xy 162.56 243.84)) (stroke (width 0) (type default)) (uuid "c52a344e-2835-5582-b814-2711a259e67a"))
-(label "CELL-" (at 162.56 243.84 270) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "e8f7b1ee-2596-5dfe-a324-a21caa582e1a"))
+  (pin "1" (uuid "232cca1f-3811-5ff7-93e8-6a9967f8c990"))
+  (pin "2" (uuid "8aa2de98-13f0-56dd-ada0-bc4d8dc0ea63"))
+  (instances (project "node-pcb" (path "/4c10cd00-64b8-57ba-be3f-a438da32d8d1" (reference "J7") (unit 1)))))
+(wire (pts (xy 157.48 238.76) (xy 154.94 238.76)) (stroke (width 0) (type default)) (uuid "26a5eeef-b944-52a0-9e82-fd1f47fc9c78"))
+(label "CELL+" (at 154.94 238.76 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "59c52890-b522-5f51-a737-f3e0a6a67a27"))
+(wire (pts (xy 157.48 241.3) (xy 154.94 241.3)) (stroke (width 0) (type default)) (uuid "f03d711c-7490-57ea-b2f2-a51e49ad9c98"))
+(label "CELL-" (at 154.94 241.3 180) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "c4b136e9-ab5a-5bb6-94d6-7f0e35811dce"))
 (symbol (lib_id "Connector_Generic:Conn_01x02") (at 200.66 226.06 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "f359568f-9ac7-5337-b3a6-8bd5b6778db6")
   (property "Reference" "SW1" (at 200.66 222.25 0) (effects (font (size 1.27 1.27))))
   (property "Value" "POWER" (at 200.66 232.41 0) (effects (font (size 1.27 1.27))))

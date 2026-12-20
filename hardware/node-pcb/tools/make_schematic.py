@@ -189,11 +189,11 @@ for i, r in enumerate(["R10", "R11", "R12"]):
     part(r, 67, 55 + i * 4, 90, **res)
 part("JP1", 89, 70, 0, **conn(3))
 
-frame("8  SOLAR, CHARGER AND BATTERY", 5, 83, 112, 112, "Panel: 5.8 V, 567 mA, 7 V open circuit (the TP4056 limit is 8 V). Set the MT3608 to 5.2 V BEFORE fitting the power jumper.\\nB- is not GND: the charger's protection sits between them.")
+frame("8  SOLAR, CHARGER AND BATTERY", 5, 83, 112, 112, "Panel: 5.8 V, 567 mA, 7 V open circuit (the TP4056 limit is 8 V). Set the MT3608 to 5.2 V BEFORE fitting the power jumper.\\nBattery: one cell, or cells in PARALLEL (4.2 V full). Never in series. B- is not GND: the charger's protection sits between them.")
 part("J8", 13, 94, 180, ref_at=(0, -5.08), val_at=(0, 5.08))
 part("D3", 27, 94, 180, ref_at=(0, -3.81), val_at=(0, 3.81))
 part("U3", 45, 94, 0, ref_at=(0, -12.7), val_at=(0, 12.7))
-part("BT1", 64, 94, 0, ref_at=(5.08, -2.54), val_at=(6.35, 0))
+part("J7", 64, 94, 0, ref_at=(0, -3.81), val_at=(0, 6.35))
 part("SW1", 79, 89, 0, ref_at=(0, -3.81), val_at=(0, 6.35))
 part("U4", 79, 100, 0, ref_at=(0, -7.62), val_at=(0, 7.62))
 part("D2", 99, 99, 180, ref_at=(0, -3.81), val_at=(0, 3.81))

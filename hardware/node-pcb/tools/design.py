@@ -4,9 +4,9 @@ make_schematic.py and make_board.py both read this file, so the schematic and
 the board always agree. Pins match firmware/node/config.h.
 """
 
-REV = "0.2"
+REV = "0.3"
 DATE = "2026-12-20"
-BOARD_W, BOARD_H = 100.0, 100.0  # mm
+BOARD_W, BOARD_H = 88.0, 100.0  # mm
 
 XH = "Connector_JST:JST_XH_B{0}B-XH-A_1x{0:02d}_P2.50mm_Vertical"
 R = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"
@@ -44,7 +44,7 @@ PARTS = {
     "J1": ("Connector:Screw_Terminal_01x02", "5V IN", "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",
            {"1": "VIN_5V", "2": "GND"}, (73.6, 6.2, 180)),
     "J2": ("Connector_Generic:Conn_01x03", "SOIL", XH.format(3), {"1": "+5V", "2": "GND", "3": "SOIL"}, (69, 95, 0)),
-    "J3": ("Connector_Generic:Conn_01x03", "DHT11", XH.format(3), {"1": "+5V", "2": "DHT_DATA", "3": "GND"}, (80.5, 95, 0)),
+    "J3": ("Connector_Generic:Conn_01x03", "DHT11", XH.format(3), {"1": "+5V", "2": "DHT_DATA", "3": "GND"}, (83, 56, 270)),
     "J6": ("Connector_Generic:Conn_01x04", "I2C", XH.format(4), {"1": "+5V", "2": "GND", "3": "SDA", "4": "SCL"}, (5, 63, 90)),
     "J4": ("Connector_Generic:Conn_01x04", "TANK", XH.format(4), {"1": "+5V", "2": "TRIG", "3": "ECHO", "4": "GND"}, (28, 95, 0)),
     "J5": ("Connector_Generic:Conn_01x05", "RELAYS", XH.format(5),
@@ -58,7 +58,7 @@ PARTS = {
            {"1": "CHARGE_IN", "2": "SOLAR"}, (53, 28, 90)),
     "U3": ("neermithran:TP4056_Module", "TP4056 charger", "neermithran:TP4056_Module_17x28mm", {
         "1": "CHARGE_IN", "2": "GND", "3": "CELL+", "4": "CELL-", "5": "VBAT", "6": "GND"}, (42, 15.2, 0)),
-    "BT1": ("Device:Battery_Cell", "18650", "Battery:BatteryHolder_MPD_BH-18650-PC", {"1": "CELL+", "2": "CELL-"}, (88.2, 12, 270)),
+    "J7": ("Connector_Generic:Conn_01x02", "BATTERY 4.2V MAX", XH.format(2), {"1": "CELL+", "2": "CELL-"}, (83, 14, 270)),
     "SW1": ("Connector_Generic:Conn_01x02", "POWER", "Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
             {"1": "VBAT", "2": "BOOST_IN"}, (48.5, 34, 0)),
     "U4": ("neermithran:MT3608_Module", "MT3608 booster", "neermithran:MT3608_Module_17x36mm", {
@@ -66,6 +66,6 @@ PARTS = {
     "D2": ("Device:D_Schottky", "1N5819", "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal",
            {"1": "+5V", "2": "BOOST_5V"}, (54.8, 47, 90)),
 }
-HOLES = {"H1": (4, 4), "H2": (96, 4), "H3": (4, 96), "H4": (96, 96)}
+HOLES = {"H1": (4, 4), "H2": (84, 4), "H3": (4, 96), "H4": (84, 96)}
 WIDE = {"+5V": 1.0, "VIN_5V": 1.2, "GND": 0.8, "SOLAR": 1.2, "CHARGE_IN": 1.2, "CELL+": 1.2, "CELL-": 1.2, "VBAT": 1.2,
         "BOOST_IN": 1.2, "BOOST_5V": 1.2}  # mm; everything else is 0.4

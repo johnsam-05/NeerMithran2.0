@@ -40,10 +40,6 @@ wrl(HERE / "3d/tp4056.wrl", [(-8.5, -14, .5, 8.5, 14, 2.1, BLUE), (-4.5, -14.8, 
                              (-3, 5, 2.1, 0, 8, 3.2, BLACK), (1, 5, 2.1, 5, 8.5, 3.2, BLACK)])
 wrl(HERE / "3d/mt3608.wrl", [(-8.5, -18, .5, 8.5, 18, 2.1, BLUE), (-6, -5, 2.1, 1.5, 2.5, 6, BLACK), (3, -5, 2.1, 7.5, 5, 12, (.1, .3, .75)),
                              (4.3, -4, 12, 6.2, -2, 13.5, GOLD), (-4.5, 6, 2.1, 1, 11, 4.5, BLACK), (-4, -13, 2.1, 1, -10, 4, GOLD)])
-cell = ("Transform { translation %.4f 0 4.3 rotation 0 0 1 1.5708 children Shape { appearance Appearance { material Material "
-        "{ diffuseColor .12 .55 .35 } } geometry Cylinder { radius 3.55 height 25.6 } } }" % (36.25 / 2.54))
-wrl(HERE / "3d/18650.wrl", [(-2.5, -10.5, 0, 75.4, 10.5, 2, BLACK), (-2.5, -10.5, 2, 75.4, -9.3, 11, BLACK), (-2.5, 9.3, 2, 75.4, 10.5, 11, BLACK),
-                            (-2.5, -9.3, 2, -1, 9.3, 14, BLACK), (73.9, -9.3, 2, 75.4, 9.3, 14, BLACK), cell])
 
 
 def line(x1, y1, x2, y2, layer, w):
@@ -138,8 +134,6 @@ for ref, (x, y) in D.HOLES.items():
     b.Add(f); fps[ref] = f
 m = P.FP_3DMODEL(); m.m_Filename = "${KIPRJMOD}/3d/nano.wrl"
 fps["U1"].Models().clear(); fps["U1"].Models().push_back(m)
-m = P.FP_3DMODEL(); m.m_Filename = "${KIPRJMOD}/3d/18650.wrl"
-fps["BT1"].Models().clear(); fps["BT1"].Models().push_back(m)
 
 
 def edge(x1, y1, x2, y2, mid=None):
