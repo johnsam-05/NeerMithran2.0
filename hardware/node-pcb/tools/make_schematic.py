@@ -180,8 +180,8 @@ part("J2", 119, 12, 0, **conn(3)); part("C3", 142, 13, 0, ref_at=(5.08, -1.27), 
 part("J3", 119, 20, 0, **conn(3)); part("R7", 141, 21, 90, **res)
 part("J4", 119, 28, 0, **conn(4)); part("J6", 119, 37, 0, **conn(4))
 
-frame("5  BATTERY LEVEL", 102, 48, 160, 66, "Halves the battery voltage for analog pin A6.")
-part("R8", 118, 56, 90, **res); part("R9", 135, 56, 90, **res)
+frame("5  BATTERY LEVEL", 102, 48, 160, 66, "Halves the battery voltage for analog pin A6. C4 keeps the reading steady.")
+part("R8", 118, 56, 90, **res); part("R9", 135, 56, 90, **res); part("C4", 149, 56, 0, ref_at=(5.08, -1.27), val_at=(6.35, 1.27))
 
 frame("6  PUMP AND VALVE RELAYS", 54, 48, 99, 80, "JP1 sets the idle level: 1-2 for relay boards that switch on LOW,\\n2-3 for boards that switch on HIGH.")
 part("J5", 89, 56, 0, ref_at=(0, -7.62), val_at=(0, 8.89))

@@ -5,7 +5,7 @@ For 2 soil nodes, 1 water node and 1 gateway, watering through **5 mm tube**
 set of sensors. Prices are approximate, without delivery; * = estimate, the
 rest are from online listings. Check the live price before paying.
 
-## Order 1: now, about ₹4,500
+## Order 1: now, about ₹5,000
 
 | Part | Qty | Approx. cost | Check before buying |
 |---|---|---|---|
@@ -22,15 +22,15 @@ rest are from online listings. Check the live price before paying.
 | T-joints and 8 mm to 5 mm reducers | 1 set | ₹150* | The pump's ports are about 8.5 mm outside |
 | TP4056 charger module **with protection** (6 pads) | 2 | ₹100* | Labels must include OUT+ and OUT- |
 | MT3608 booster module | 2 | ₹100* | Set to 5.2 V before use |
+| 18650 holder, PCB mount, single cell | 2 | ₹100* | Measured before the PCB is ordered |
+| 18650 cells | 2 | ₹400 | Known brand, from a trusted shop |
 | Perfboard, wires, resistors, capacitors | - | ₹400* | 1 kΩ, 2 kΩ, 10 kΩ, 100 kΩ; 470 µF; 100 nF |
 
-## Order 2: around 5 Jan, about ₹3,900
+## Order 2: around 5 Jan, about ₹3,400
 
 | Part | Qty | Approx. cost |
 |---|---|---|
-| 18650 cells | 2 | ₹400 |
 | 6 V 3 W solar panel (one is already in hand) | 1 | ₹500 |
-| 18650 holder, PCB mount, single cell | 2 | ₹100* |
 | PCBs (after the circuit is tested) | 5 | ₹1,800 |
 | PCB connectors, sockets and diodes | - | ₹300* |
 | Weatherproof boxes | 3 | ₹800* |
@@ -41,8 +41,8 @@ rest are from online listings. Check the live price before paying.
 - The gateway opens a valve before it starts the pump, so the pump never
   pushes against closed valves.
 - Pump (up to 1 A) and two valves (about 0.25 A each) fit within the 2 A adapter.
-- The panel in hand (5.8 V, 567 mA, 7 V open circuit) suits the TP4056 charger.
+- The panel in hand (5.8 V, 567 mA, 7 V open circuit) has a suitable voltage for the TP4056 charger.
   The second panel must also be a 6 V type with no more than 7 V open circuit.
-- The charger and booster are in Order 1 so they can be measured and tested
+- The charger, booster, holder and cells are in Order 1 so they can be measured and tested
   before the PCB is ordered.
 - The Raspberry Pi 4 is expected to be borrowed. The laptop is the backup.

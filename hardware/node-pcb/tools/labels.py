@@ -11,9 +11,11 @@ for ref, f in fps.items():
         text(f"{ref} {f.GetValue()}", P.ToMM(c.x) - OX, P.ToMM(c.y) - OY, .85)
     elif ref[0] in "JHS" or ref == "BT1":
         r.SetVisible(False)
-for ref, x, y in (("C1", 35.5, 42.2), ("C2", 45.4, 39.5), ("C3", 71.1, 68.2), ("D1", 56.6, 22.9), ("D2", 54.8, 41.9), ("D3", 53, 22.9),
+for ref, x, y in (("C1", 35.5, 42.2), ("C2", 45.4, 39.5), ("C3", 75.7, 71.4), ("C4", 75.7, 67.7), ("D1", 56.6, 22.9), ("D2", 54.8, 41.9), ("D3", 53, 22.9),
                   ("U2", 19.5, 25), ("U1", 55.6, 70), ("U3", 42, 13), ("U4", 68, 31)):
     r = fps[ref].Reference()
+    if ref in ("C3", "C4"):
+        r.SetTextSize(V(.85, .85))
     r.SetPosition(V(OX + x, OY + y)); r.SetTextAngleDegrees(90 if ref[0] == "D" else 0)
 text("470uF", 35.5, 43.9, .85)
 text("LoRa", 19.5, 22, 1.6); text("ARDUINO NANO", 55.6, 73, 1.1); text("USB", 55.6, 85.5, 1.1)
