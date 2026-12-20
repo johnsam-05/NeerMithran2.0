@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "neermithran")(type "KiCad")(uri "${KIPRJMOD}/neermithran.pretty")(options "")(descr "Project parts"))
+)
