@@ -26,6 +26,26 @@ E220_SYM = '''(symbol "E220-900T22D"
                                 ("AUX", "output"), ("VCC", "power_in"), ("GND", "power_in")]))
 
 
+def module(name, desc, left, right):
+    """A plain box symbol; left and right are lists of (pin name, number)."""
+    n = max(len(left), len(right)); h = n * 2.54
+    pin = lambda nm, no, x, i, a: (f'  (pin passive line (at {x} {h - 2.54 - i * 5.08 + (n - 2) * 1.27 * 0:g} {a}) (length 2.54) (name "{nm}" '
+                                   f'(effects (font (size 1.27 1.27)))) (number "{no}" (effects (font (size 1.27 1.27)))))')
+    pins = [pin(a, b, -12.7, i, 0) for i, (a, b) in enumerate(left)] + [pin(a, b, 12.7, i, 180) for i, (a, b) in enumerate(right)]
+    txt = lambda k, v, hide="": f' (property "{k}" "{v}" (at 0 0 0) {hide} (effects (font (size 1.27 1.27))))'
+    return (f'(symbol "{name}" (pin_names (offset 1.016)) (exclude_from_sim no) (in_bom yes) (on_board yes)\n' + "\n".join(
+        [txt("Reference", "U"), txt("Value", name), txt("Footprint", "", "(hide yes)"), txt("Datasheet", "", "(hide yes)"), txt("Description", desc, "(hide yes)")]) +
+        f'\n (symbol "{name}_0_1" (rectangle (start -10.16 {h:g}) (end 10.16 {-h:g}) (stroke (width 0.254) (type default)) (fill (type background))))\n'
+        f' (symbol "{name}_1_1"\n' + "\n".join(pins) + "))")
+
+
+OWN = {"E220-900T22D": E220_SYM,
+       "TP4056_Module": module("TP4056_Module", "TP4056 lithium charger module with cell protection, 8 V input limit",
+                               [("IN+", 1), ("IN-", 2)], [("B+", 3), ("B-", 4), ("OUT+", 5), ("OUT-", 6)]),
+       "MT3608_Module": module("MT3608_Module", "MT3608 adjustable booster module, set to 5.2 V",
+                               [("VIN+", 1), ("VIN-", 2)], [("VOUT+", 3), ("VOUT-", 4)])}
+
+
 def block(text, start):
     depth, quoted, j = 0, False, start
     while True:
@@ -42,7 +62,7 @@ def block(text, start):
 def symbol(lib_id):
     lib, name = lib_id.split(":")
     if lib == "neermithran":
-        s = E220_SYM
+        s = OWN[name]
     else:
         text = (KICAD / f"{lib}.kicad_sym").read_text(encoding="utf-8")
         s = block(text, text.index(f'(symbol "{name}"'))
@@ -140,7 +160,7 @@ def flag(net, gx, gy):
 res = dict(ref_at=(0, -2.54), val_at=(0, 2.54))          # flat resistor text
 conn = lambda n: dict(ref_at=(0, -5.08 - 1.27 * (n > 3)), val_at=(0, 5.08 + 2.54 * (n > 3)))
 
-frame("1  POWER INPUT", 5, 5, 51, 27, "5 V from the solar charger + booster, or a 12 V to 5 V converter.\\nD1 blocks reversed power and USB back-feed.")
+frame("1  POWER INPUT", 5, 5, 51, 27, "5 V from a 12 V to 5 V converter (water node).\\nD1 blocks reversed power and USB back-feed.")
 part("J1", 13, 14, 180, ref_at=(0, -5.08), val_at=(0, 5.08))
 part("D1", 29, 13, 180, ref_at=(0, -3.81), val_at=(0, 3.81))
 part("C1", 42, 14, 0, ref_at=(6.35, -1.27), val_at=(8.89, 1.27))
@@ -161,14 +181,22 @@ part("J3", 119, 20, 0, **conn(3)); part("R7", 141, 21, 90, **res)
 part("J4", 119, 28, 0, **conn(4)); part("J6", 119, 37, 0, **conn(4))
 
 frame("5  BATTERY LEVEL", 102, 48, 160, 66, "Halves the battery voltage for analog pin A6.")
-part("J7", 119, 56, 0, ref_at=(0, -3.81), val_at=(0, 6.35))
-part("R8", 133, 54, 90, **res); part("R9", 150, 54, 90, **res)
+part("R8", 118, 56, 90, **res); part("R9", 135, 56, 90, **res)
 
 frame("6  PUMP AND VALVE RELAYS", 54, 48, 99, 80, "JP1 sets the idle level: 1-2 for relay boards that switch on LOW,\\n2-3 for boards that switch on HIGH.")
 part("J5", 89, 56, 0, ref_at=(0, -7.62), val_at=(0, 8.89))
 for i, r in enumerate(["R10", "R11", "R12"]):
     part(r, 67, 55 + i * 4, 90, **res)
 part("JP1", 89, 70, 0, **conn(3))
+
+frame("8  SOLAR, CHARGER AND BATTERY", 5, 83, 112, 112, "Panel: 5.8 V, 567 mA, 7 V open circuit (the TP4056 limit is 8 V). Set the MT3608 to 5.2 V BEFORE fitting the power jumper.\\nB- is not GND: the charger's protection sits between them.")
+part("J8", 13, 94, 180, ref_at=(0, -5.08), val_at=(0, 5.08))
+part("D3", 27, 94, 180, ref_at=(0, -3.81), val_at=(0, 3.81))
+part("U3", 45, 94, 0, ref_at=(0, -12.7), val_at=(0, 12.7))
+part("BT1", 64, 94, 0, ref_at=(5.08, -2.54), val_at=(6.35, 0))
+part("SW1", 79, 89, 0, ref_at=(0, -3.81), val_at=(0, 6.35))
+part("U4", 79, 100, 0, ref_at=(0, -7.62), val_at=(0, 7.62))
+part("D2", 99, 99, 180, ref_at=(0, -3.81), val_at=(0, 3.81))
 
 frame("7  MOUNTING", 5, 66, 51, 80, "M3 screws")
 for i, h in enumerate(D.HOLES):
@@ -186,7 +214,7 @@ sch = f'''(kicad_sch (version 20250610) (generator "eeschema") (generator_versio
 '''
 (HERE / f"{NAME}.kicad_sch").write_text(sch, encoding="utf-8", newline="\n")
 (HERE / "neermithran.kicad_sym").write_text(
-    f'(kicad_symbol_lib (version 20251024) (generator "neermithran") (generator_version "10.0")\n{E220_SYM}\n)\n', encoding="utf-8", newline="\n")
+    f'(kicad_symbol_lib (version 20251024) (generator "neermithran") (generator_version "10.0")\n{chr(10).join(OWN.values())}\n)\n', encoding="utf-8", newline="\n")
 (HERE / "sym-lib-table").write_text('(sym_lib_table\n  (version 7)\n  (lib (name "neermithran")(type "KiCad")(uri "${KIPRJMOD}/neermithran.kicad_sym")(options "")(descr "Project parts"))\n)\n', newline="\n")
 (HERE / "fp-lib-table").write_text('(fp_lib_table\n  (version 7)\n  (lib (name "neermithran")(type "KiCad")(uri "${KIPRJMOD}/neermithran.pretty")(options "")(descr "Project parts"))\n)\n', newline="\n")
 pro = HERE / f"{NAME}.kicad_pro"

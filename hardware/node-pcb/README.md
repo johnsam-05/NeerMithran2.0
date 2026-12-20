@@ -1,27 +1,46 @@
-# NeerMithran universal node board (draft v0.1)
+# NeerMithran universal node board (draft v0.2)
 
-One 92 x 75 mm, two-layer board for every unit. Fit only the parts each job needs.
+One 100 x 100 mm, two-layer board for every unit. Fit only the parts each job needs.
 **Draft: not yet ordered, built or tested.**
 
 | Unit | Fit |
 |---|---|
 | All | Nano, E220, R1-R6, C1, C2 |
-| Soil node | + D1, J1, J2, C3, J3, R7, J7, R8, R9 |
-| Water node | + D1, J1, J4, J5, R10-R12, JP1 |
+| Soil node | + J2, C3, J3, R7, and the solar set: J8, D3, U3, BT1, SW1, U4, D2, R8, R9 |
+| Water node | + J1, D1, J4, J5, R10-R12, JP1 |
 | Gateway receiver | nothing more; powered and read over the Nano's USB |
 
-Open `node-pcb.kicad_pro` in KiCad 10. The relay module, solar charger and
+Open `node-pcb.kicad_pro` in KiCad 10. The relay module and the water node's
 12 V to 5 V converter are separate boards joined by cable: no 12 V on this board.
+
+## Solar and battery path
+
+panel -> D3 -> TP4056 charger -> 18650 cell -> POWER jumper -> MT3608 booster -> D2 -> 5 V
+
+- Panel in hand: Greenlight Planet SK-303, 5.8 V, 567 mA, 3.3 W, 7 V open circuit.
+  The TP4056 allows 8 V at most, so **never connect a 9 V or 12 V panel**.
+- The TP4056 module must be the six-pad type **with protection** (IN+ IN- B+ B- OUT+ OUT-).
+- Set the MT3608 to 5.2 V with a multimeter **before** fitting the POWER jumper.
+  Some of these boosters arrive set much higher, which would destroy the Nano and radio.
+- The charger has no reverse-battery protection: check the cell's + end every time.
+- B- is not ground. The protection circuit sits between them.
 
 New pins the firmware does not use yet: D11 and D12 (valves 1 and 2), D2 (radio
 AUX), A6 (battery level, half the real voltage), A4/A5 (I2C).
 
 ## Before ordering
-- Print the board at 1:1 and lay the real Nano, E220 and connectors on it. The
-  E220 outline comes from the manual of the E22-900T22D, its sister module.
-- Test the same circuit on perfboard first.
+
+The hole positions of these parts are **provisional**. Measure the real ones, correct
+`tools/make_board.py` and `tools/design.py`, then check a 1:1 paper print:
+
+- TP4056 and MT3608 modules: no maker's drawing was found, and sellers' sizes differ.
+- 18650 holder: drawn for the MPD BH-18650-PC. Holders sold locally may differ.
+- E220: outline taken from the manual of its sister module, the E22-900T22D.
+
+Test the same circuit on perfboard first, including charging in real sun.
 
 ## Rebuild
-`tools/design.py` holds the parts, connections and positions. `make_schematic.py`
-and `make_board.py` (run with KiCad's `python.exe`) overwrite the `.kicad_sch`
-and `.kicad_pcb`, so hand edits made in KiCad are lost if they are run again.
+
+`tools/design.py` holds the parts, connections and positions. `make_board.py`
+(run first) and `make_schematic.py`, run with KiCad's `python.exe`, overwrite the
+`.kicad_pcb` and `.kicad_sch`, so hand edits made in KiCad are lost if they are run again.

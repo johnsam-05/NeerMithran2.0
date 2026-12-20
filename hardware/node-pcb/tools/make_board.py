@@ -23,7 +23,7 @@ def wrl(path, boxes):
         m = [(a + b) / 5.08 for a, b in ((x1, x2), (y1, y2), (z1, z2))]
         return (f"Transform {{ translation {m[0]:.4f} {-m[1]:.4f} {m[2]:.4f} children Shape {{ appearance Appearance {{ material Material "
                 f"{{ diffuseColor {c[0]} {c[1]} {c[2]} specularColor .3 .3 .3 shininess .4 }} }} geometry Box {{ size {s[0]:.4f} {s[1]:.4f} {s[2]:.4f} }} }} }}")
-    path.write_text("#VRML V2.0 utf8\n" + "\n".join(one(*b) for b in boxes) + "\n", newline="\n")
+    path.write_text("#VRML V2.0 utf8\n" + "\n".join(b if isinstance(b, str) else one(*b) for b in boxes) + "\n", newline="\n")
 
 
 BLACK, SILVER, GOLD, BLUE, GREEN = (.06, .06, .07), (.78, .78, .8), (.85, .65, .2), (.03, .2, .5), (.05, .3, .2)
@@ -36,6 +36,14 @@ e220 = [(-16.51, -1.27, 0, 1.27, 1.27, 8.5, BLACK), (-18.12, -1.5, 10.5, 2.88, 3
         (-17.2, 1.8, 12.1, 2.0, 28.4, 14.8, SILVER), (-15.8, 34.5, 8.2, -9.6, 36, 14.4, GOLD), (-15.3, 36, 8.7, -10.1, 47, 13.9, GOLD)]
 e220 += [(-i * 2.54 - .3, -.3, 8.5, -i * 2.54 + .3, .3, 12.8, GOLD) for i in range(7)]
 wrl(HERE / "3d/e220.wrl", e220)
+wrl(HERE / "3d/tp4056.wrl", [(-8.5, -14, .5, 8.5, 14, 2.1, BLUE), (-4.5, -14.8, 2.1, 4.5, -7.5, 5.3, SILVER), (-2.5, -4, 2.1, 2.5, 1, 3.6, BLACK),
+                             (-3, 5, 2.1, 0, 8, 3.2, BLACK), (1, 5, 2.1, 5, 8.5, 3.2, BLACK)])
+wrl(HERE / "3d/mt3608.wrl", [(-8.5, -18, .5, 8.5, 18, 2.1, BLUE), (-6, -5, 2.1, 1.5, 2.5, 6, BLACK), (3, -5, 2.1, 7.5, 5, 12, (.1, .3, .75)),
+                             (4.3, -4, 12, 6.2, -2, 13.5, GOLD), (-4.5, 6, 2.1, 1, 11, 4.5, BLACK), (-4, -13, 2.1, 1, -10, 4, GOLD)])
+cell = ("Transform { translation %.4f 0 4.3 rotation 0 0 1 1.5708 children Shape { appearance Appearance { material Material "
+        "{ diffuseColor .12 .55 .35 } } geometry Cylinder { radius 3.55 height 25.6 } } }" % (36.25 / 2.54))
+wrl(HERE / "3d/18650.wrl", [(-2.5, -10.5, 0, 75.4, 10.5, 2, BLACK), (-2.5, -10.5, 2, 75.4, -9.3, 11, BLACK), (-2.5, 9.3, 2, 75.4, 10.5, 11, BLACK),
+                            (-2.5, -9.3, 2, -1, 9.3, 14, BLACK), (73.9, -9.3, 2, 75.4, 9.3, 14, BLACK), cell])
 
 
 def line(x1, y1, x2, y2, layer, w):
@@ -60,6 +68,29 @@ pads = "\n".join(f'  (pad "{i + 1}" thru_hole {"rect" if i == 0 else "circle"} (
   (model "${{KIPRJMOD}}/3d/e220.wrl" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
 )
 ''', encoding="utf-8", newline="\n")
+
+
+
+def module_fp(name, w, h, model, desc, pins):
+    """A ready-made module that lies flat on the board. Pads are oversized to allow for small differences."""
+    pads = "\n".join(f'  (pad "{n}" thru_hole {"rect" if n == 1 else "circle"} (at {x} {y}) (size 2.4 2.4) (drill 1.3) (layers "*.Cu" "*.Mask"))' for n, x, y in pins)
+    (HERE / f"neermithran.pretty/{name}.kicad_mod").write_text(f'''(footprint "{name}" (version 20241229) (generator "neermithran") (layer "F.Cu")
+  (descr "{desc} PROVISIONAL: hole positions must be measured on the real module before ordering.")
+{txt("Reference", "REF**", 0, 0, "F.SilkS")}
+{txt("Value", name, 0, 2, "F.Fab")}
+  (attr through_hole)
+{rect(-w / 2, -h / 2, w / 2, h / 2, "F.SilkS", 0.15)}
+{rect(-w / 2 - .25, -h / 2 - .25, w / 2 + .25, h / 2 + .25, "F.CrtYd", 0.05)}
+{pads}
+  (model "${{KIPRJMOD}}/3d/{model}" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))
+)
+''', encoding="utf-8", newline="\n")
+
+
+module_fp("TP4056_Module_17x28mm", 17, 28, "tp4056.wrl", "TP4056 USB charger module with protection, USB at the top.",
+          [(1, 6.8, -12.3), (2, -6.8, -12.3), (3, 2.7, 12.3), (4, -2.7, 12.3), (5, 6.8, 12.3), (6, -6.8, 12.3)])
+module_fp("MT3608_Module_17x36mm", 17, 36, "mt3608.wrl", "MT3608 booster module, input at the top.",
+          [(1, 6.6, -16.2), (2, -6.6, -16.2), (3, 6.6, 16.2), (4, -6.6, 16.2)])
 
 # ---- board, nets and parts ---------------------------------------------------------
 out = HERE / "node-pcb.kicad_pcb"
@@ -107,6 +138,8 @@ for ref, (x, y) in D.HOLES.items():
     b.Add(f); fps[ref] = f
 m = P.FP_3DMODEL(); m.m_Filename = "${KIPRJMOD}/3d/nano.wrl"
 fps["U1"].Models().clear(); fps["U1"].Models().push_back(m)
+m = P.FP_3DMODEL(); m.m_Filename = "${KIPRJMOD}/3d/18650.wrl"
+fps["BT1"].Models().clear(); fps["BT1"].Models().push_back(m)
 
 
 def edge(x1, y1, x2, y2, mid=None):
@@ -132,6 +165,11 @@ def text(t, x, y, size=1.0, layer=P.F_SilkS, rot=0, just=0):
 
 
 exec((Path(__file__).parent / "labels.py").read_text(encoding="utf-8"))
+
+for f in b.GetFootprints():
+    if f.GetReference()[0] == "D":
+        for t in [t for t in f.GraphicalItems() if isinstance(t, P.PCB_TEXT) and t.GetText() == "K" and t.GetLayer() == P.F_SilkS]:
+            f.Remove(t)
 
 # ---- grid router -------------------------------------------------------------------
 G = .25
@@ -223,7 +261,7 @@ def route(net, width):
                 k2 = (l, a, o); nc = c + w + turn
                 if nc < cost.get(k2, 1e9) - 1e-9:
                     cost[k2] = nc; prev[k2] = n; heapq.heappush(q, (nc + h2(a, o), k2, (di, dj)))
-            if not gv[0][j * NX + i] and not gv[1][j * NX + i]:
+            if not gv[0][j * NX + i] and not gv[1][j * NX + i] and not g[1 - l][j * NX + i]:
                 k2 = (1 - l, i, j)
                 if c + 14 < cost.get(k2, 1e9):
                     cost[k2] = c + 14; prev[k2] = n; heapq.heappush(q, (c + 14 + h2(i, j), k2, 0))

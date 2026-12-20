@@ -1,50 +1,48 @@
 # Printed text on the board. Runs inside make_board.py.
-text("NeerMithran", 41.5, 5.4, 2.0)
-text("Universal node v" + D.REV, 41.5, 8.6, 1.1)
+text("NeerMithran", 17, 82.3, 1.8)
+text("Universal node v" + D.REV, 17, 85, 1.0)
 
-# part names sit on the part outline, with the value next to them
+LEFT, RIGHT = P.GR_TEXT_H_ALIGN_LEFT, P.GR_TEXT_H_ALIGN_RIGHT
 for ref, f in fps.items():
     r = f.Reference()
-    if ref[0] == "R":
-        x, y = (P.ToMM(v) for v in f.GetBoundingBox(False).GetCenter())
+    if ref[0] == "R":  # part name and value sit on the resistor outline
+        c = f.GetBoundingBox(False).GetCenter()
         r.SetVisible(False)
-        text(f"{ref} {f.GetValue()}", x - OX, y - OY, .85)
-    elif ref[0] in "JH":
+        text(f"{ref} {f.GetValue()}", P.ToMM(c.x) - OX, P.ToMM(c.y) - OY, .85)
+    elif ref[0] in "JHS" or ref == "BT1":
         r.SetVisible(False)
-for ref, x, y in (("C1", 42.4, 27.5), ("C2", 38.8, 33.5), ("C3", 72.5, 25.2), ("D1", 59, 15.6), ("U2", 19.5, 25), ("U1", 55.6, 45)):
+for ref, x, y in (("C1", 35.5, 42.2), ("C2", 45.4, 39.5), ("C3", 71.1, 68.2), ("D1", 56.6, 22.9), ("D2", 54.8, 41.9), ("D3", 53, 22.9),
+                  ("U2", 19.5, 25), ("U1", 55.6, 70), ("U3", 42, 13), ("U4", 68, 31)):
     r = fps[ref].Reference()
-    r.SetPosition(V(OX + x, OY + y)); r.SetTextAngleDegrees(0)
-text("470uF", 43.4, 25.6, .85); text("1N5819", 59, 20.6, .85)
-text("LoRa", 19.5, 22, 1.6); text("ARDUINO NANO", 55.6, 48, 1.1); text("USB", 55.6, 60.5, 1.1)
+    r.SetPosition(V(OX + x, OY + y)); r.SetTextAngleDegrees(90 if ref[0] == "D" else 0)
+text("470uF", 35.5, 43.9, .85)
+text("LoRa", 19.5, 22, 1.6); text("ARDUINO NANO", 55.6, 73, 1.1); text("USB", 55.6, 85.5, 1.1)
+text("TP4056", 42, 16, 1.3); text("USB", 42, 8, 1.0)
+text("MT3608", 68, 34, 1.3); text("SET TO 5.2V FIRST", 68, 36.5, .9)
+text("18650", 88.2, 45, 2.2); text("CHECK + AND -", 88.2, 49, 1.2); text("+", 88.2, 17, 3); text("-", 88.2, 78, 3)
 
-text("+5V", 66, 12.8, 1.1); text("GND", 60.9, 12.8, 1.1)
-
-
-def side(title, ref, names):
-    """Labels for a connector on the right-hand edge."""
-    ys = sorted((P.ToMM(p.GetPosition().y) - OY, int(p.GetNumber())) for p in fps[ref].Pads())
-    text(title, 85.6, ys[0][0] - 3.75, 1.0)
-    for y, n in ys:
-        text(names[n - 1], 81.9, y, .8, just=P.GR_TEXT_H_ALIGN_RIGHT)
-
-
-side("SOIL", "J2", ["5V", "GND", "SIG"])
-side("DHT11", "J3", ["5V", "SIG", "GND"])
-side("I2C", "J6", ["5V", "GND", "SDA", "SCL"])
-side("BATTERY", "J7", ["BAT", "GND"])
+text("-  SOLAR  +", 59, 12.9, 1.0); text("-  5V IN  +", 71.1, 12.9, 1.0)
+text("POWER", 45.9, 35.3, .9, rot=90)
 
 
 def bottom(title, ref, names):
     xs = sorted((P.ToMM(p.GetPosition().x) - OX, int(p.GetNumber())) for p in fps[ref].Pads())
-    text(title, (xs[0][0] + xs[-1][0]) / 2, 62.6, .9)
+    text(title, (xs[0][0] + xs[-1][0]) / 2, 87.6, .9)
     for x, n in xs:
-        text(names[n - 1], x, 65.6, .8, rot=90)
+        text(names[n - 1], x, 90.6, .8, rot=90)
 
 
 bottom("RELAYS", "J5", ["5V", "GND", "PUMP", "V1", "V2"])
 bottom("TANK", "J4", ["5V", "TRIG", "ECHO", "GND"])
+bottom("SOIL", "J2", ["5V", "GND", "SIG"])
+for p in fps["J3"].Pads():  # close to the battery holder, so no room for a title above
+    text(["5V", "SIG", "GND"][int(p.GetNumber()) - 1], P.ToMM(p.GetPosition().x) - OX, 90.6, .8, rot=90)
+text("DHT11", 88.8, 95, .9, rot=90)
+for p in fps["J6"].Pads():
+    text(["5V", "GND", "SDA", "SCL"][int(p.GetNumber()) - 1], 9.2, P.ToMM(p.GetPosition().y) - OY, .8, just=LEFT)
+text("I2C", 5, 51.6, 1.0)
 
 fps["JP1"].Reference().SetVisible(False)
-text("RELAY TYPE", 9.5, 48.4, .9)
-text("LOW", 11.2, 52.3, .8, just=P.GR_TEXT_H_ALIGN_LEFT); text("HIGH", 11.2, 54.8, .8, just=P.GR_TEXT_H_ALIGN_LEFT)
+text("RELAY TYPE", 10, 68.8, .9)
+text("LOW", 12.2, 72.8, .8, just=LEFT); text("HIGH", 12.2, 75.3, .8, just=LEFT)
 text("DRAFT v" + D.REV + " " + D.DATE, 20, 22, 1.2, P.B_SilkS)
