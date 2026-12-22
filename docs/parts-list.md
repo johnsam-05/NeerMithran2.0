@@ -1,30 +1,30 @@
-# Parts to buy (updated 20 Dec 2026)
+# Parts to buy (updated 22 Dec 2026)
 
-For 2 soil nodes, 1 water node and 1 gateway, watering through **5 mm tube**
-(inside diameter). Nodes A and B already cover 2 Nanos, 2 E220 radios and one
-set of sensors. Prices are approximate, without delivery; * = estimate, the
-rest are from online listings. Check the live price before paying.
+For 2 soil nodes, 1 water node and 1 gateway. Nodes A and B already cover 2
+Nanos, 2 E220 radios and one set of sensors. **Nothing has been ordered yet.**
 
-## Order 1: now, about ₹5,400
+## Order 1: now, from robu.in, about ₹4,450
 
-| Part | Qty | Approx. cost | Check before buying |
-|---|---|---|---|
-| Arduino Nano, CH340, soldered | 2 | ₹460 | |
-| Ebyte E220-900T22D LoRa module | 2 | ₹1,440 | Exactly this model |
-| 868 MHz SMA antenna | 2 | ₹300* | SMA male, to fit the module |
-| Capacitive soil sensor v1.2 | 2 | ₹160 | One is a spare |
-| 12 V mini solenoid valve | 2 | ₹500 | Normally closed, for water, push-on ports about 6 mm |
-| R385 12 V diaphragm pump | 1 | ₹170 | |
-| 4-channel 5 V relay module | 1 | ₹200 | |
-| 12 V 2 A adapter | 1 | ₹250* | |
-| 12 V to 5 V converter module | 1 | ₹100* | Set to 5 V before connecting anything |
-| Soft silicone tube, 5 mm inside | 5 m | ₹150* | |
-| T-joints and 8 mm to 5 mm reducers | 1 set | ₹150* | The pump's ports are about 8.5 mm outside |
-| TP4056 charger module **with protection** (6 pads) | 2 | ₹100* | Labels must include OUT+ and OUT- |
-| MT3608 booster module | 2 | ₹100* | Set to 5.2 V before use |
-| 2 x 18650 holder, **parallel**, with wires (BH2P) | 2 | ₹80 | Must say parallel or 3.7 V. Not 7.4 V: that is series |
-| 18650 cells | 4 | ₹800 | Known brand, all the same model, bought together |
-| Perfboard, wires, resistors, capacitors | - | ₹400* | 1 kΩ, 2 kΩ, 10 kΩ, 100 kΩ; 470 µF; 100 nF |
+Price and stock were read from the live robu.in pages on 22 Dec 2026; all were in
+stock. Delivery is free above ₹999.
+
+| Part | SKU | Qty | Cost | Note |
+|---|---|---|---|---|
+| [Nano V3.0, CH340, USB-C](https://robu.in/product/atmega328p-5v-nano-v3-0-development-board-16mhz-ch340-type-c/) | 1317985 | 2 | ₹466 | The page does not say if the pins are soldered |
+| [Ebyte E220-900T22D LoRa module](https://robu.in/product/ebyte-e220-900t22d-lora-wireless-uart-module-rssi-ism-868mhz-915mhz-22dbm-module-lora-spread-spectrum-uart-interface-sma-k-antenna/) | R150366 | 2 | ₹1,362 | Exactly this model |
+| [865-868 MHz antenna, SMA male](https://robu.in/product/865-868-mhz-1dbi-gain-rubber-duck-antenna/) | 778994 | 2 | ₹178 |  |
+| [Capacitive soil moisture sensor](https://robu.in/product/capacitive-soil-moisture-sensor-v2-0/) | 130230 | 2 | ₹102 | One is a spare |
+| [3-6 V mini submersible pump](https://robu.in/product/dc-3-6-v-mini-micro-submersible-water-pump/) | 301183 | 3 | ₹135 | One per zone, one spare |
+| [Water pump pipe, 1 m, 6 mm inside](https://robu.in/product/1m-long-water-pipe/) | 1307998 | 3 | ₹207 | Pump outlet is 7.5 mm outside: warm the pipe end to push it on |
+| [2-channel 5 V relay module](https://robu.in/product/2-channel-isolated-5v-10a-relay-module-opto-coupler-arduino-pic-avr-dsp-arm/) | 31557 | 1 | ₹65 | Switches on LOW |
+| [5 V 2 A adapter](https://robu.in/product/orange-5v-2a-power-supply-with-dual-pin-dc-plug-adapter/) | 585800 | 1 | ₹180 | Powers the whole water node |
+| [DC jack with screw terminals (male + female)](https://robu.in/product/male-female-2-15-5mm-dc-power-jack-adapter-connector-plug-cctv-camera/) | 31471 | 1 | ₹18 |  |
+| [TP4056 charger with protection, USB-C](https://robu.in/product/tp4056-1a-li-ion-lithium-battery-charging-module-with-current-protection-type-c/) | 835842 | 3 | ₹54 | One is a spare |
+| [MT3608 booster](https://robu.in/product/mt3608-2a-max-dc-dc-step-up-power-module-booster-power-module/) | 1510169 | 3 | ₹105 | One is a spare. Set to 5.2 V before use |
+| [18650 cell, DMEGC 2600 mAh](https://robu.in/product/dmegc-inr18650-26e-3-7v-2600mah-li-ion-battery/) | R101322 | 4 | ₹916 | Two per soil node |
+| [Single 18650 holder with wires, pack of 2](https://robu.in/product/1-x-18650-cell-box/) | 31515 | 2 | ₹60 | Join + to + and - to - |
+| [Resistor kit, 10 ohm to 1 Mohm](https://robu.in/product/pro-range-resistor-assortment-kit/) | R189082 | 1 | ₹339 | Skip if you can buy 1k, 2k, 10k and 100k loose |
+| 1N5819 diodes, 470 µF and 100 nF capacitors, perfboard, jumper wires | - | - | ₹250* | *Estimate, not checked |
 
 ## Order 2: around 5 Jan, about ₹3,400
 
@@ -37,12 +37,16 @@ rest are from online listings. Check the live price before paying.
 
 ## Notes
 
-- The earlier ½-inch valves and 4 L/min pump are dropped: too big for 5 mm tube.
-- The gateway opens a valve before it starts the pump, so the pump never
-  pushes against closed valves.
-- Pump (up to 1 A) and two valves (about 0.25 A each) fit within the 2 A adapter.
-- The panel in hand (5.8 V, 567 mA, 7 V open circuit) has a suitable voltage for the TP4056 charger.
-  The second panel must also be a 6 V type with no more than 7 V open circuit.
-- The charger, booster, holder and cells are in Order 1 so they can be measured and tested
+- **Two pumps instead of one pump and two valves (proposed):** every suitable 12 V
+  water valve found on robu.in was out of stock, and so was the R385 pump. One small
+  5 V pump per zone does the same job with no valves, 12 V adapter or 12 V to 5 V
+  converter. The PCB does not change.
+- The pumps lift about 40 to 110 cm and must stay under water. Keep the pipe's end
+  above the tank's water level, or water keeps flowing after the pump stops.
+- The pipe is 6 mm inside, not 5 mm: no 5 mm tube was found on robu.in.
+- robu.in's 2-cell 18650 holders are wired in series (7.4 V): do not buy those.
+- The panel in hand (5.8 V, 567 mA, 7 V open circuit) has a suitable voltage for the
+  charger. The second panel must also be a 6 V type, 7 V open circuit at most.
+- The charger, booster and cells are in Order 1 so they can be measured and tested
   before the PCB is ordered.
 - The Raspberry Pi 4 is expected to be borrowed. The laptop is the backup.
