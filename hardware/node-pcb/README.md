@@ -10,8 +10,10 @@ One 88 x 100 mm, two-layer board for every unit. Fit only the parts each job nee
 | Water node | + J1, D1, J4, J5, R10-R12, JP1 |
 | Gateway receiver | nothing more; powered and read over the Nano's USB |
 
-Open `node-pcb.kicad_pro` in KiCad 10. The relay module and the water node's
-12 V to 5 V converter are separate boards joined by cable: no 12 V on this board.
+Open `node-pcb.kicad_pro` in KiCad 10. The relay module is a separate board
+joined by cable. The water node runs from one 5 V 2 A adapter: no 12 V anywhere.
+Its two pumps use the RELAYS plug pins PUMP (D8, pump 1) and V1 (D11, pump 2). The
+new relay module switches on LOW, so fit the JP1 jumper on the +5V side.
 
 ## Solar and battery path
 
