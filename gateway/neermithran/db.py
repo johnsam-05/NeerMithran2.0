@@ -20,7 +20,10 @@ CREATE TABLE IF NOT EXISTS zones (
     crop           TEXT NOT NULL DEFAULT 'general',
     base_override  REAL,
     mode           TEXT NOT NULL DEFAULT 'auto',
-    created_at     REAL NOT NULL
+    created_at     REAL NOT NULL,
+    pump_node_id   TEXT,
+    pump_ch        INTEGER NOT NULL DEFAULT 1,
+    monitor_only   INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS nodes (
@@ -53,7 +56,10 @@ CREATE TABLE IF NOT EXISTS readings (
     distance_cm  REAL,
     tank_pct     REAL,
     pump         INTEGER,
-    faults       INTEGER NOT NULL DEFAULT 0
+    faults       INTEGER NOT NULL DEFAULT 0,
+    pump2        INTEGER,
+    battery_v    REAL,
+    battery_pct  REAL
 );
 CREATE INDEX IF NOT EXISTS idx_readings_node_ts ON readings(node_id, ts);
 
@@ -148,6 +154,17 @@ CREATE TABLE IF NOT EXISTS range_packets (
 CREATE INDEX IF NOT EXISTS idx_range_packets ON range_packets(session_id, ts);
 """
 
+# Columns added after the first release: a database made by an older version
+# gets them when it is opened (CREATE TABLE IF NOT EXISTS does not add columns).
+ADDED_COLUMNS = {
+    "zones": {
+        "pump_node_id": "TEXT",
+        "pump_ch": "INTEGER NOT NULL DEFAULT 1",
+        "monitor_only": "INTEGER NOT NULL DEFAULT 0",
+    },
+    "readings": {"pump2": "INTEGER", "battery_v": "REAL", "battery_pct": "REAL"},
+}
+
 NODE_FIELDS = {
     "name",
     "zone_id",
@@ -164,7 +181,7 @@ NODE_FIELDS = {
     "tank_min_pct",
     "last_seen",
 }
-ZONE_FIELDS = {"name", "crop", "base_override", "mode"}
+ZONE_FIELDS = {"name", "crop", "base_override", "mode", "pump_node_id", "pump_ch", "monitor_only"}
 
 
 class Database:
@@ -176,7 +193,15 @@ class Database:
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA foreign_keys=ON")
         self.conn.executescript(SCHEMA)
+        self._add_missing_columns()
         self.conn.commit()
+
+    def _add_missing_columns(self) -> None:
+        for table, columns in ADDED_COLUMNS.items():
+            present = {row["name"] for row in self.conn.execute(f"PRAGMA table_info({table})")}
+            for name, definition in columns.items():
+                if name not in present:
+                    self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
 
     def close(self) -> None:
         self.conn.close()
@@ -242,6 +267,7 @@ class Database:
 
     def delete_node(self, node_id: str) -> None:
         self.conn.execute("DELETE FROM readings WHERE node_id=?", (node_id,))
+        self.conn.execute("UPDATE zones SET pump_node_id=NULL, pump_ch=1 WHERE pump_node_id=?", (node_id,))
         self.conn.execute("DELETE FROM nodes WHERE id=?", (node_id,))
         self.conn.commit()
 

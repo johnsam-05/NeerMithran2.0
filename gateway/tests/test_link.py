@@ -112,16 +112,18 @@ def test_simulator_pump_lease_and_rejection():
         link.attach(sim)
         await asyncio.sleep(0.01)  # HELLO frames
         await link.request("SIM-W1", "CMD", {"PUMP": 1, "DUR": 30})
-        assert sim.field.pump_on
+        assert sim.field.pump_on == {1: True, 2: False}
+        await link.request("SIM-W1", "CMD", {"PUMP2": 1, "DUR": 30})
+        assert sim.field.pump_on == {1: True, 2: True}
         await link.request("SIM-W1", "CMD", {"PUMP": 0})
-        assert not sim.field.pump_on
+        assert sim.field.pump_on == {1: False, 2: True}
         with pytest.raises(CommandRejected) as rejected:
             await link.request("SIM-L1", "CMD", {"PUMP": 1, "DUR": 30})
         sim.stop()
         return frames, rejected.value.reason
 
     frames, reason = run(scenario())
-    assert {f.node for f in frames if f.type == "HELLO"} == {"SIM-L1", "SIM-L2", "SIM-W1"}
+    assert {f.node for f in frames if f.type == "HELLO"} == {"SIM-L1", "SIM-L2", "SIM-L3", "SIM-W1"}
     assert reason == "CAP"
 
 
@@ -130,10 +132,12 @@ def test_simulated_field_dries_and_waters():
     start = field.land[0].soil_pct
     field.step()
     assert field.land[0].soil_pct < start
-    field.pump_on, field.lease_end = True, float("inf")
-    before = field.land[0].soil_pct
+    field.pump_on[1], field.lease_end[1] = True, float("inf")
+    before = [n.soil_pct for n in field.land]
     field.step()
-    assert field.land[0].soil_pct > before
+    after = [n.soil_pct for n in field.land]
+    assert after[0] > before[0]                              # pump 1 waters field 1 only
+    assert after[1] < before[1] and after[2] < before[2]
 
 
 def test_simulator_resumes_from_last_readings():

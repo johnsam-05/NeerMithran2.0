@@ -42,6 +42,10 @@ class MedianFilter:
             values.append(value)
         return median(values) if values else None
 
+    def full(self, key: str) -> bool:
+        """True once the window holds enough values to outvote one bad one."""
+        return len(self._values.get(key, ())) >= self.window
+
     def current(self, key: str) -> float | None:
         values = self._values.get(key)
         return median(values) if values else None

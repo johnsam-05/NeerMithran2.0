@@ -52,6 +52,9 @@ class ZoneUpdate(BaseModel):
     base_override: float | None = Field(None, ge=5, le=90)
     clear_base_override: bool = False
     mode: str | None = Field(None, pattern="^(auto|manual)$")
+    pump_node_id: str | None = None          # None = the pump node placed in the zone
+    pump_ch: int | None = Field(None, ge=1, le=2)
+    monitor_only: bool | None = None
 
 
 class PumpRequest(BaseModel):
@@ -320,7 +323,8 @@ def create_app(gateway: Gateway) -> FastAPI:
         if not gateway.db.get_node(node_id):
             not_found("node")
         rows = gateway.db.readings_since(node_id, time.time() - hours * 3600, max_points=10**9)
-        columns = ["time", "soil_raw", "soil_pct", "temperature", "humidity", "distance_cm", "tank_pct", "pump", "faults"]
+        columns = ["time", "soil_raw", "soil_pct", "temperature", "humidity", "distance_cm", "tank_pct", "pump", "faults",
+                   "pump2", "battery_v", "battery_pct"]
         out = io.StringIO()
         writer = csv.writer(out)
         writer.writerow(columns)
@@ -372,7 +376,10 @@ def create_app(gateway: Gateway) -> FastAPI:
     @app.post("/api/zones/{zone_id}/pump")
     async def pump(zone_id: str, body: PumpRequest, request: Request):
         user = current_user(request)
-        zone = await gateway.manual_pump(zone_id, body.on, body.minutes, by=user.display_name if user else None)
+        try:
+            zone = await gateway.manual_pump(zone_id, body.on, body.minutes, by=user.display_name if user else None)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
         return zone or not_found("zone")
 
     @app.get("/api/crops")

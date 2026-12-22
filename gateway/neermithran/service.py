@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import WebSocket
 
 from . import __version__, protocol
-from .calibration import dry_cutoff_distance, soil_percent, tank_percent
+from .calibration import battery_percent, dry_cutoff_distance, soil_percent, tank_percent
 from .config import DEFAULT_LINK, DEFAULT_LOCATION, Config
 from .controller import COOLDOWN_S, LEASE_S, ZoneInputs, decide, needs_lease_renewal
 from .db import Database
@@ -32,8 +32,22 @@ log = logging.getLogger(__name__)
 
 REAL_ZONE = ("Z1", "Zone 1")
 SIM_ZONE = ("SIM", "Simulated field")
-SIM_NAMES = {"SIM-L1": "Sim land node 1", "SIM-L2": "Sim land node 2", "SIM-W1": "Sim water node"}
+SIM_ZONES = [SIM_ZONE, ("SIM2", "Simulated field 2"), ("SIM3", "Simulated field 3 (no watering)")]
+SIM_NAMES = {
+    "SIM-L1": "Sim land node 1",
+    "SIM-L2": "Sim land node 2",
+    "SIM-L3": "Sim land node 3",
+    "SIM-W1": "Sim water node",
+}
+SIM_NODE_ZONE = {"SIM-L1": "SIM", "SIM-L2": "SIM2", "SIM-L3": "SIM3", "SIM-W1": "SIM"}
 MIN_OFFLINE_S = 20
+ASK_HELLO_EVERY_S = 30     # a node whose HELLO was lost is asked again
+BATTERY_LOW_PCT = 20
+BATTERY_OK_PCT = 30        # the low-battery warning is re-armed above this
+
+
+def capabilities(node: dict) -> list[str]:
+    return [c for c in (node["capabilities"] or "").split("+") if c]
 
 
 class Hub:
@@ -92,6 +106,7 @@ class Gateway:
         self.zones: dict[str, ZoneRuntime] = {}
         self.online: dict[str, bool] = {}
         self.last_faults: dict[str, int] = {}
+        self._hello_asked: dict[str, float] = {}
         self.smooth = MedianFilter()
         self.telegram = TelegramBot(self)
         self.rangetest = RangeTest(self)
@@ -161,8 +176,7 @@ class Gateway:
                 if reading:
                     resume[node_id] = reading
             wanted["simulator"] = SimulatorTransport(resume)
-            if self.db.get_zone(SIM_ZONE[0]) is None:
-                self.db.create_zone(*SIM_ZONE)
+            self._create_sim_zones()
 
         for name in list(self.link.transports):
             if name not in wanted:
@@ -175,12 +189,26 @@ class Gateway:
                 self.link.attach(transport)
                 log.info("transport %s started", name)
 
+    def _create_sim_zones(self) -> None:
+        """One water node with a pump each for fields 1 and 2; field 3 only measures."""
+        for zone_id, name in SIM_ZONES:
+            if self.db.get_zone(zone_id):
+                continue
+            self.db.create_zone(zone_id, name)
+            if zone_id == "SIM2":
+                self.db.update_zone(zone_id, pump_node_id="SIM-W1", pump_ch=2)
+                if self.db.get_node("SIM-L2"):      # from a version with one simulated field
+                    self.db.update_node("SIM-L2", zone_id=zone_id)
+            elif zone_id == "SIM3":
+                self.db.update_zone(zone_id, monitor_only=1)
+
     def _remove_simulated(self) -> None:
         for node in self.db.list_nodes():
             if node["simulated"]:
                 self.delete_node(node["id"])
-        if self.db.get_zone(SIM_ZONE[0]):
-            self.delete_zone(SIM_ZONE[0])
+        for zone_id, _ in SIM_ZONES:
+            if self.db.get_zone(zone_id):
+                self.delete_zone(zone_id)
 
     # ---- events / publishing ------------------------------------------------------
     def event(self, level: str, kind: str, message: str, node_id=None, zone_id=None) -> None:
@@ -212,7 +240,7 @@ class Gateway:
         zone = self.db.get_zone(node["zone_id"]) if node["zone_id"] else None
         return {
             **node,
-            "capabilities": [c for c in (node["capabilities"] or "").split("+") if c],
+            "capabilities": capabilities(node),
             "registered": bool(node["registered"]),
             "simulated": bool(node["simulated"]),
             "online": self.online.get(node["id"], False),
@@ -260,7 +288,9 @@ class Gateway:
 
     def _offline_after(self, node: dict) -> float:
         interval = node.get("report_interval_s") or 5
-        return max(MIN_OFFLINE_S, interval * 3)
+        # Three missed reports; the half extra covers the random delay soil
+        # nodes add so that two of them don't keep sending at the same time.
+        return max(MIN_OFFLINE_S, interval * 3.5)
 
     def update_node(self, node_id: str, changes: dict) -> dict | None:
         node = self.db.get_node(node_id)
@@ -273,7 +303,9 @@ class Gateway:
             if not changes.get("zone_id") and not node["zone_id"]:
                 changes["zone_id"] = REAL_ZONE[0]
         if changes:
+            before = self._pump_map()
             self.db.update_node(node_id, **changes)
+            self._release_moved_pumps(before)
         node = self.db.get_node(node_id)
         if changes.get("registered") and node:
             self.event("info", "node", f"Node {node['name']} ({node_id}) registered", node_id, node["zone_id"])
@@ -284,7 +316,9 @@ class Gateway:
         return self.node_view(node) if node else None
 
     def delete_node(self, node_id: str) -> None:
+        before = self._pump_map()
         self.db.delete_node(node_id)
+        self._release_moved_pumps(before)
         self.online.pop(node_id, None)
         self.hub.publish("node_deleted", {"id": node_id})
 
@@ -324,7 +358,7 @@ class Gateway:
         node = self.db.get_node(node_id)
         if not node or not node["registered"] or node_id not in self.link.routes:
             return
-        caps = (node["capabilities"] or "").split("+")
+        caps = capabilities(node)
         if "PUMP" not in caps or "TANK" not in caps:
             return
         wanted = dry_cutoff_distance(node["tank_height_cm"], node["tank_offset_cm"], node["tank_min_pct"])
@@ -348,7 +382,7 @@ class Gateway:
                 self.db.update_node(
                     frame.node,
                     name=SIM_NAMES.get(frame.node, frame.node),
-                    zone_id=SIM_ZONE[0],
+                    zone_id=SIM_NODE_ZONE.get(frame.node, SIM_ZONE[0]),
                     registered=1,
                     tank_height_cm=100.0,
                 )
@@ -371,6 +405,7 @@ class Gateway:
             self._on_hello(frame)
         elif frame.type == protocol.TEL:
             self._on_telemetry(frame, now)
+            self._ask_hello_if_unknown(frame.node, now)
         self.publish_node(frame.node)
 
     def _on_node_restart(self, node_id: str) -> None:
@@ -390,6 +425,34 @@ class Gateway:
         )
         asyncio.ensure_future(self.sync_node_config(frame.node))
 
+    def _ask_hello_if_unknown(self, node_id: str, now: float) -> None:
+        """HELLO is sent once at power-on and can be lost on the radio.
+
+        Without it the gateway doesn't know what the node can do, so ask for
+        it again. The node has just reported, so it is listening now.
+        """
+        node = self.db.get_node(node_id)
+        if node is None or node["capabilities"] or now - self._hello_asked.get(node_id, 0) < ASK_HELLO_EVERY_S:
+            return
+        self._hello_asked[node_id] = now
+        try:
+            self.link.send(node_id, protocol.PING)
+        except ConnectionError as exc:
+            log.info("could not ask %s for its details: %s", node_id, exc)
+
+    def _check_battery(self, node: dict, pct: float | None) -> None:
+        """One warning when a battery runs low, re-armed once it has recovered."""
+        if pct is None or not node["registered"] or not self.smooth.full(f"{node['id']}:battery"):
+            return
+        low = self.db.get_setting("battery_low", []) or []
+        if pct < BATTERY_LOW_PCT and node["id"] not in low:
+            self.db.set_setting("battery_low", [*low, node["id"]])
+            self.event("warning", "battery", f"{node['name']}: battery low (about {pct:.0f}%) — charge it or check its solar panel",
+                       node["id"], node["zone_id"])
+        elif pct >= BATTERY_OK_PCT and node["id"] in low:
+            self.db.set_setting("battery_low", [n for n in low if n != node["id"]])
+            self.event("info", "battery", f"{node['name']}: battery is fine again (about {pct:.0f}%)", node["id"], node["zone_id"])
+
     def _on_telemetry(self, frame: Frame, now: float) -> None:
         node = self.db.get_node(frame.node)
         assert node is not None
@@ -400,6 +463,10 @@ class Gateway:
         soil_smooth = self.smooth.add(f"{frame.node}:soil", soil_raw)
         distance_smooth = self.smooth.add(f"{frame.node}:distance", distance)
         pump = frame.get_int("P")
+        pump2 = frame.get_int("P2")
+        battery_v = frame.get_float("BV")
+        battery_smooth = self.smooth.add(f"{frame.node}:battery", battery_v) if "BV" in frame.fields else None
+        battery_pct = battery_percent(battery_smooth)
         faults = frame.get_int("F") or 0
         reading = {
             "node_id": frame.node,
@@ -412,6 +479,9 @@ class Gateway:
             "tank_pct": tank_percent(distance_smooth, node["tank_height_cm"], node["tank_offset_cm"]),
             "pump": pump,
             "faults": faults,
+            "pump2": pump2,
+            "battery_v": battery_v,
+            "battery_pct": battery_pct,
         }
         if self.demo.active and not node["simulated"]:
             # Demo mode drives real hardware with a virtual environment.
@@ -419,7 +489,7 @@ class Gateway:
             if virtual_soil is not None and soil_raw is not None:
                 reading["soil_pct"] = round(virtual_soil, 1)
             tank = self.demo.tank_override()
-            if tank is not None and "TANK" in (node["capabilities"] or "").split("+"):
+            if tank is not None and "TANK" in capabilities(node):
                 reading["tank_pct"] = tank
         saved = self.db.add_reading(reading)
         self.hub.publish("reading", saved)
@@ -431,14 +501,19 @@ class Gateway:
                 self.event("warning", "fault", f"{node['name']}: {text}", frame.node, node["zone_id"])
         self.last_faults[frame.node] = faults
 
-        if pump is not None and node["zone_id"] and node["registered"]:
-            runtime = self.zone_runtime(node["zone_id"])
-            if pump and not runtime.pump_on:
+        self._check_battery(node, battery_pct)
+
+        for zone_id, channel in self.zones_served_by(frame.node):
+            state = pump if channel == 1 else pump2
+            if state is None:
+                continue
+            runtime = self.zone_runtime(zone_id)
+            if state and not runtime.pump_on:
                 runtime.run_started = now
-            if not pump:
+            if not state:
                 runtime.run_started = None
                 runtime.lease_until = 0.0
-            runtime.pump_on = bool(pump)
+            runtime.pump_on = bool(state)
 
     # ---- zones ------------------------------------------------------------------------
     def zone_runtime(self, zone_id: str) -> ZoneRuntime:
@@ -456,8 +531,87 @@ class Gateway:
             if n["zone_id"] == zone_id and n["registered"]
         ]
 
+    def pump_for(self, zone: dict) -> tuple[dict | None, int]:
+        """The node and pump number that waters a zone, online or not.
+
+        A zone can name its pump (one water node with two pumps serves two
+        zones). Otherwise it is the pump node placed in the zone, pump 1,
+        unless another zone has claimed that pump.
+        """
+        if zone["monitor_only"]:
+            return None, 1
+        if zone["pump_node_id"]:
+            node = self.db.get_node(zone["pump_node_id"])
+            channel = zone["pump_ch"]
+            needed = "PUMP2" if channel == 2 else "PUMP"
+            if node and node["registered"] and needed in capabilities(node):
+                return node, channel
+            return None, channel
+        claimed = {
+            z["pump_node_id"] for z in self.db.list_zones()
+            if z["pump_node_id"] and z["pump_ch"] == 1 and not z["monitor_only"] and z["id"] != zone["id"]
+        }
+        pumps = [n for n in self.zone_members(zone["id"]) if "PUMP" in capabilities(n) and n["id"] not in claimed]
+        online = [n for n in pumps if self.online.get(n["id"])]
+        return next(iter(online or pumps), None), 1
+
+    def _pump_map(self) -> dict[str, tuple[str, int]]:
+        """zone id -> (node id, pump number) for every zone that has a pump."""
+        result = {}
+        for zone in self.db.list_zones():
+            node, channel = self.pump_for(zone)
+            if node:
+                result[zone["id"]] = (node["id"], channel)
+        return result
+
+    def zones_served_by(self, node_id: str) -> list[tuple[str, int]]:
+        return [(zone_id, ch) for zone_id, (node, ch) in self._pump_map().items() if node == node_id]
+
+    def _release_moved_pumps(self, before: dict[str, tuple[str, int]]) -> None:
+        """After a settings change: stop pumps that no longer belong to the
+        zone that was running them, and forget that zone's pump state."""
+        after = self._pump_map()
+        for zone_id, pump in before.items():
+            if after.get(zone_id) == pump:
+                continue
+            runtime = self.zone_runtime(zone_id)
+            if runtime.pump_on:
+                asyncio.ensure_future(self._stop_pump(*pump))
+            runtime.pump_on = False
+            runtime.lease_until = 0.0
+            runtime.run_started = None
+
+    async def _stop_pump(self, node_id: str, channel: int) -> None:
+        try:
+            await self.link.request(node_id, protocol.CMD, {self._pump_key(channel): 0})
+        except (TimeoutError, ConnectionError, CommandRejected) as exc:
+            log.warning("could not stop pump %d of %s, its lease will: %s", channel, node_id, exc)
+
+    @staticmethod
+    def _pump_key(channel: int) -> str:
+        return "PUMP2" if channel == 2 else "PUMP"
+
+    def _check_pump_choice(self, zone_id: str, changes: dict) -> None:
+        """Refuse a pump that doesn't exist or already waters another zone."""
+        zone = {**self.db.get_zone(zone_id), **changes}  # type: ignore[dict-item]
+        node_id, channel = zone["pump_node_id"], zone["pump_ch"]
+        if zone["monitor_only"] or not node_id:
+            return
+        node = self.db.get_node(node_id)
+        if node is None:
+            raise ValueError(f"unknown node {node_id}")
+        if self._pump_key(channel) not in capabilities(node):
+            raise ValueError(f"{node['name']} has no pump {channel}")
+        for other in self.db.list_zones():
+            if other["id"] == zone_id:
+                continue
+            used, used_ch = self.pump_for(other)
+            if used and used["id"] == node_id and used_ch == channel:
+                raise ValueError(f"Pump {channel} of {node['name']} already waters {other['name']}")
+
     def zone_view(self, zone: dict) -> dict:
         runtime = self.zone_runtime(zone["id"])
+        unit, channel = self.pump_for(zone)
         return {
             **zone,
             "crop_label": CROPS.get(zone["crop"], CROPS["general"])["label"],
@@ -467,6 +621,10 @@ class Gateway:
             "cooldown_until": runtime.cooldown_until,
             "decision": runtime.decision,
             "nodes": [n["id"] for n in self.zone_members(zone["id"])],
+            "monitor_only": bool(zone["monitor_only"]),
+            # The pump that waters this zone, also while its node is offline.
+            "pump_unit": unit["id"] if unit else None,
+            "pump_unit_ch": channel if unit else None,
         }
 
     def zone_list(self) -> list[dict]:
@@ -477,9 +635,19 @@ class Gateway:
             return None
         if "crop" in changes and changes["crop"] not in CROPS:
             raise ValueError(f"unknown crop {changes['crop']}")
-        if changes.get("mode") == "auto":
+        if changes.keys() & {"pump_node_id", "pump_ch", "monitor_only"}:
+            if "pump_node_id" in changes:
+                changes["pump_node_id"] = changes["pump_node_id"] or None
+            if changes.get("pump_ch", 1) is None:
+                changes["pump_ch"] = 1
+            if "monitor_only" in changes:
+                changes["monitor_only"] = int(bool(changes["monitor_only"]))
+            self._check_pump_choice(zone_id, changes)
+        if changes.get("mode") == "auto" or changes.get("monitor_only"):
             self.zone_runtime(zone_id).manual_until = 0.0
+        before = self._pump_map()
         self.db.update_zone(zone_id, **changes)
+        self._release_moved_pumps(before)
         zone = self.db.get_zone(zone_id)
         asyncio.ensure_future(self.control_zone(zone_id))
         view = self.zone_view(zone)  # type: ignore[arg-type]
@@ -493,7 +661,9 @@ class Gateway:
         return view
 
     def delete_zone(self, zone_id: str) -> None:
+        before = self._pump_map()
         self.db.delete_zone(zone_id)
+        self._release_moved_pumps(before)
         self.zones.pop(zone_id, None)
         self.hub.publish("zone_deleted", {"id": zone_id})
 
@@ -501,6 +671,8 @@ class Gateway:
         zone = self.db.get_zone(zone_id)
         if zone is None:
             return None
+        if zone["monitor_only"]:
+            raise ValueError(f"{zone['name']} only measures; it has no pump")
         runtime = self.zone_runtime(zone_id)
         self.db.update_zone(zone_id, mode="manual")
         runtime.manual_until = time.time() + minutes * 60 if on else 0.0
@@ -547,19 +719,20 @@ class Gateway:
         threshold = self.threshold_for(zone, weather)
 
         soil_values: list[float] = []
-        pump_node: dict | None = None
-        tank_pct = None
         members = self.zone_members(zone_id)
         for node in members:
-            caps = (node["capabilities"] or "").split("+")
             reading = self.db.latest_reading(node["id"])
-            fresh = self._fresh(node, reading, now)
-            if "SOIL" in caps and fresh and reading["soil_pct"] is not None:
+            if "SOIL" in capabilities(node) and self._fresh(node, reading, now) and reading["soil_pct"] is not None:
                 soil_values.append(reading["soil_pct"])
-            if "PUMP" in caps and self.online.get(node["id"]) and pump_node is None:
-                pump_node = node
-                if fresh and reading["tank_pct"] is not None:
-                    tank_pct = reading["tank_pct"]
+
+        # The pump can sit on a node of another zone (one water node, two pumps).
+        pump_unit, channel = self.pump_for(zone)
+        pump_node = pump_unit if pump_unit and self.online.get(pump_unit["id"]) else None
+        tank_pct = None
+        if pump_node:
+            reading = self.db.latest_reading(pump_node["id"])
+            if self._fresh(pump_node, reading, now):
+                tank_pct = reading["tank_pct"]
 
         z_pump_known = pump_node is not None
         soil = round(sum(soil_values) / len(soil_values), 1) if soil_values else None
@@ -582,6 +755,7 @@ class Gateway:
             run_started=runtime.run_started,
             cooldown_until=runtime.cooldown_until,
             has_nodes=bool(members),
+            monitor_only=bool(zone["monitor_only"]),
         )
         decision = decide(inputs)
         if decision.start_cooldown:
@@ -600,6 +774,7 @@ class Gateway:
             "soil_sources": len(soil_values),
             "tank_pct": tank_pct,
             "pump_node": pump_node["id"] if pump_node else None,
+            "pump_ch": channel,
             "threshold": threshold.to_dict(),
             "summary": threshold.summary,
             "updated_at": now,
@@ -608,7 +783,7 @@ class Gateway:
 
         # Right after a restart nodes have not reported yet; give them the
         # offline timeout before warning that the pump node is missing.
-        starting = not z_pump_known and now - self.started_at < self._startup_grace(members)
+        starting = not z_pump_known and now - self.started_at < self._startup_grace([*members, *([pump_unit] if pump_unit else [])])
         if not starting and decision.reason != runtime.last_reason:
             if decision.level != "info":
                 self.event(decision.level, "decision", f"{zone['name']}: {decision.reason}", zone_id=zone_id)
@@ -618,16 +793,17 @@ class Gateway:
             runtime.last_reason = decision.reason
 
         if pump_node is not None and decision.want_on is not None:
-            await self._actuate(zone, runtime, pump_node["id"], decision.want_on, decision.reason, now)
+            await self._actuate(zone, runtime, pump_node["id"], channel, decision.want_on, decision.reason, now)
         self.hub.publish("zone", self.zone_view(zone))
 
-    async def _actuate(self, zone: dict, runtime: ZoneRuntime, node_id: str, want_on: bool, reason: str, now: float) -> None:
+    async def _actuate(self, zone: dict, runtime: ZoneRuntime, node_id: str, channel: int, want_on: bool, reason: str, now: float) -> None:
         if want_on and not needs_lease_renewal(runtime.pump_on, runtime.lease_until, now):
             return
         if not want_on and not runtime.pump_on:
             return
         runtime.busy = True
-        fields = {"PUMP": 1, "DUR": LEASE_S} if want_on else {"PUMP": 0}
+        key = self._pump_key(channel)
+        fields = {key: 1, "DUR": LEASE_S} if want_on else {key: 0}
         was_on = runtime.pump_on
         try:
             await self.link.request(node_id, protocol.CMD, fields)
@@ -642,6 +818,11 @@ class Gateway:
         finally:
             runtime.busy = False
         runtime.last_error = None
+        if self._pump_map().get(zone["id"]) != (node_id, channel):
+            # The zone was given another pump while this command was on its way.
+            if want_on:
+                asyncio.ensure_future(self._stop_pump(node_id, channel))
+            return
         if want_on:
             runtime.lease_until = time.time() + LEASE_S
             if not was_on:
@@ -701,13 +882,12 @@ class Gateway:
             if node["simulated"] or not self.online.get(node["id"]):
                 continue
             self.online[node["id"]] = False
-            if node["zone_id"]:
-                runtime = self.zone_runtime(node["zone_id"])
-                if "PUMP" in (node["capabilities"] or "").split("+"):
-                    # Nothing renews the pump's lease now, so the node stops it within 60 s.
-                    runtime.pump_on = False
-                    runtime.lease_until = 0.0
-                    runtime.run_started = None
+            for zone_id, _ in self.zones_served_by(node["id"]):
+                # Nothing renews the pump's lease now, so the node stops it within 60 s.
+                runtime = self.zone_runtime(zone_id)
+                runtime.pump_on = False
+                runtime.lease_until = 0.0
+                runtime.run_started = None
             level = "warning" if node["registered"] else "info"
             self.event(level, "node", f"Node {node['name']} went offline ({reason})", node["id"], node["zone_id"])
             self.publish_node(node["id"])

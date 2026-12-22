@@ -475,6 +475,8 @@ class TelegramBot:
         zone, problem = self._pick_zone(rest)
         if zone is None:
             return problem or "Unknown field."
+        if zone["monitor_only"]:
+            return f"{zone['name']} only measures the soil. It has no pump."
         view = await self.gw.manual_pump(zone["id"], on, minutes, by=f"{by} via Telegram")
         if view is None:
             return "That field no longer exists."
@@ -493,6 +495,8 @@ class TelegramBot:
         zone, problem = self._pick_zone(args)
         if zone is None:
             return problem or "Unknown field."
+        if zone["monitor_only"]:
+            return f"{zone['name']} only measures the soil. It has no pump."
         self.gw.update_zone(zone["id"], {"mode": "auto"})
         self.gw.event("info", "pump", f"{zone['name']}: automatic watering ON — by {by} via Telegram", zone_id=zone["id"])
         return f"{zone['name']}: automatic watering is ON."
@@ -509,7 +513,7 @@ class TelegramBot:
         soil_word = _soil_word(soil, start, stop)
         offline = [
             n for n in self.gw.nodes()
-            if n["registered"] and n["zone_id"] == zone["id"] and not n["online"]
+            if n["registered"] and not n["online"] and (n["zone_id"] == zone["id"] or n["id"] == zone["pump_unit"])
         ]
         for n in offline:
             lines.append(f"⚠️ {n['name']} is offline – {_last_heard(n.get('last_seen'))}")
@@ -517,11 +521,16 @@ class TelegramBot:
             lines.append("Soil: no reading right now" + (" (field unit offline)" if offline else ""))
         else:
             lines.append(f"Soil: {_pct(soil)}" + (f" – {soil_word}" if soil_word else ""))
-        if start is not None:
+        if start is not None and not zone["monitor_only"]:
             lines.append(f"Pump starts below {start:.0f}% and stops at {stop:.0f}%")
         if tank is not None:
             lines.append(f"Tank: {_pct(tank)} – {_tank_word(tank)}")
-        lines.append(f"Pump: {pump} · Watering: {mode}")
+        if not zone["monitor_only"]:
+            lines.append(f"Pump: {pump} · Watering: {mode}")
+        for n in self.gw.nodes():
+            battery = (n["latest"] or {}).get("battery_pct")
+            if n["zone_id"] == zone["id"] and n["registered"] and battery is not None:
+                lines.append(f"🔋 {n['name']}: about {battery:.0f}%")
         if d.get("reason"):
             lines.append(f"Now: {d['reason']}")
         return lines
@@ -576,7 +585,7 @@ class TelegramBot:
         lines = [self._tomorrow_line()]
         for z in self._zones():
             th = (z.get("decision") or {}).get("threshold") or {}
-            if th.get("value") is None:
+            if th.get("value") is None or z["monitor_only"]:
                 continue
             changes = [a for a in th.get("adjustments", []) if a.get("delta")]
             why = "; ".join(f"{a['label']} {a['delta']:+.0f}" for a in changes) or "no change"
@@ -584,7 +593,7 @@ class TelegramBot:
         return "\n".join(lines)
 
     async def savings_text(self) -> str:
-        zones = [z for z in self._zones() if z["id"] != "SIM"] or self._zones()
+        zones = [z for z in self._zones() if not z["id"].startswith("SIM")] or self._zones()
         if not zones:
             return "No fields set up yet."
         zone = zones[0]
