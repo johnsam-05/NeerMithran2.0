@@ -1,55 +1,62 @@
-# Parts to buy (updated 22 Dec 2026)
+# Parts to buy: low-cost plan (updated 22 Dec 2026)
 
-For 3 soil nodes, 1 water node and 1 gateway: 5 units, and each needs its own Nano,
-E220 radio and antenna. Nodes A and B already cover 2 of each and one set of sensors,
-so 3 more are needed. Soil node 3 is for wireless tests: it only measures (no pump) and
-runs on one battery cell without a solar panel. **Nothing has been ordered yet.**
+For 3 soil nodes, 1 water node and 1 gateway receiver: 5 units, and each needs its
+own Nano, E220 radio and antenna. Two of each are in hand (nodes A and B), with one
+set of sensors. Soil node 3 only measures: it is carried away to prove the wireless
+link. **Nothing has been ordered yet.**
 
-## Order 1: now, from robu.in, about ₹5,800
+## From robu.in: ₹4,310
 
 Price and stock were read from the live robu.in pages on 22 Dec 2026; all were in
 stock. Delivery is free above ₹999.
 
-| Part | SKU | Qty | Cost | Note |
+| Part | SKU | Qty | Cost | Why it is needed |
 |---|---|---|---|---|
-| [Nano V3.0, CH340, USB-C](https://robu.in/product/atmega328p-5v-nano-v3-0-development-board-16mhz-ch340-type-c/) | 1317985 | 3 | ₹699 | The page does not say if the pins are soldered |
-| [Ebyte E220-900T22D LoRa module](https://robu.in/product/ebyte-e220-900t22d-lora-wireless-uart-module-rssi-ism-868mhz-915mhz-22dbm-module-lora-spread-spectrum-uart-interface-sma-k-antenna/) | R150366 | 3 | ₹2,043 | Exactly this model |
-| [865-868 MHz antenna, SMA male](https://robu.in/product/865-868-mhz-1dbi-gain-rubber-duck-antenna/) | 778994 | 3 | ₹267 |  |
-| [Capacitive soil moisture sensor](https://robu.in/product/capacitive-soil-moisture-sensor-v2-0/) | 130230 | 3 | ₹153 | One is a spare |
-| [3-6 V mini submersible pump](https://robu.in/product/dc-3-6-v-mini-micro-submersible-water-pump/) | 301183 | 3 | ₹135 | One each for zones 1 and 2, one spare |
-| [Water pump pipe, 1 m, 6 mm inside](https://robu.in/product/1m-long-water-pipe/) | 1307998 | 3 | ₹207 | Pump outlet is 7.5 mm outside: warm the pipe end to push it on |
-| [2-channel 5 V relay module](https://robu.in/product/2-channel-isolated-5v-10a-relay-module-opto-coupler-arduino-pic-avr-dsp-arm/) | 31557 | 1 | ₹65 | Switches on LOW |
-| [5 V 2 A adapter](https://robu.in/product/orange-5v-2a-power-supply-with-dual-pin-dc-plug-adapter/) | 585800 | 1 | ₹180 | Powers the whole water node |
-| [DC jack with screw terminals (male + female)](https://robu.in/product/male-female-2-15-5mm-dc-power-jack-adapter-connector-plug-cctv-camera/) | 31471 | 1 | ₹18 |  |
-| [TP4056 charger with protection, USB-C](https://robu.in/product/tp4056-1a-li-ion-lithium-battery-charging-module-with-current-protection-type-c/) | 835842 | 4 | ₹72 | One is a spare |
-| [MT3608 booster](https://robu.in/product/mt3608-2a-max-dc-dc-step-up-power-module-booster-power-module/) | 1510169 | 4 | ₹140 | One is a spare. Set to 5.2 V before use |
-| [18650 cell, DMEGC 2600 mAh](https://robu.in/product/dmegc-inr18650-26e-3-7v-2600mah-li-ion-battery/) | R101322 | 5 | ₹1,145 | Two each for soil nodes 1 and 2, one for node 3 |
-| [Single 18650 holder with wires, pack of 2](https://robu.in/product/1-x-18650-cell-box/) | 31515 | 3 | ₹90 | For two cells, join + to + and - to - |
-| [Resistor kit, 10 ohm to 1 Mohm](https://robu.in/product/pro-range-resistor-assortment-kit/) | R189082 | 1 | ₹339 | Skip if you can buy 1k, 2k, 10k and 100k loose |
-| 1N5819 diodes, 470 µF and 100 nF capacitors, perfboard, jumper wires | - | - | ₹250* | *Estimate, not checked |
+| [Nano V3.0, CH340, USB-C](https://robu.in/product/atmega328p-5v-nano-v3-0-development-board-16mhz-ch340-type-c/) | 1317985 | 3 | ₹699 | The brain of each unit. 5 units, 2 in hand |
+| [Ebyte E220-900T22D LoRa module](https://robu.in/product/ebyte-e220-900t22d-lora-wireless-uart-module-rssi-ism-868mhz-915mhz-22dbm-module-lora-spread-spectrum-uart-interface-sma-k-antenna/) | R150366 | 3 | ₹2,043 | The radio of each unit. 5 units, 2 in hand. Exactly this model, or it may not talk to the other two |
+| [865-868 MHz antenna, SMA male](https://robu.in/product/865-868-mhz-1dbi-gain-rubber-duck-antenna/) | 778994 | 3 | ₹267 | One per radio. Sending without an antenna can damage the radio |
+| [Capacitive soil moisture sensor](https://robu.in/product/capacitive-soil-moisture-sensor-v2-0/) | 130230 | 2 | ₹102 | For soil nodes 2 and 3. Node 1 keeps the one in hand |
+| [3-6 V mini submersible pump](https://robu.in/product/dc-3-6-v-mini-micro-submersible-water-pump/) | 301183 | 2 | ₹90 | One each for zones 1 and 2 |
+| [Water pump pipe, 1 m, 6 mm inside](https://robu.in/product/1m-long-water-pipe/) | 1307998 | 2 | ₹138 | One per pump. Pump outlet is 7.5 mm outside: warm the pipe end to push it on |
+| [2-channel 5 V relay module](https://robu.in/product/2-channel-isolated-5v-10a-relay-module-opto-coupler-arduino-pic-avr-dsp-arm/) | 31557 | 1 | ₹65 | Lets the Nano switch the two pumps. Switches on LOW |
+| [TP4056 charger with protection, USB-C](https://robu.in/product/tp4056-1a-li-ion-lithium-battery-charging-module-with-current-protection-type-c/) | 835842 | 3 | ₹54 | Charges the battery safely, from the solar panel or a USB-C phone charger. One per soil node |
+| [MT3608 booster](https://robu.in/product/mt3608-2a-max-dc-dc-step-up-power-module-booster-power-module/) | 1510169 | 3 | ₹105 | Raises the battery's 3.7 V to 5 V for the Nano and radio. One per soil node. Set to 5.2 V before use |
+| [18650 cell, DMEGC 2600 mAh](https://robu.in/product/dmegc-inr18650-26e-3-7v-2600mah-li-ion-battery/) | R101322 | 3 | ₹687 | Power without a cable. One per soil node; a second one can be added in parallel later |
+| [Single 18650 holder with wires, pack of 2](https://robu.in/product/1-x-18650-cell-box/) | 31515 | 2 | ₹60 | Holds the cells without soldering on them |
 
-## Order 2: around 5 Jan, about ₹3,700
+## From a local electronics shop: about ₹250 (estimate, not checked)
 
-| Part | Qty | Approx. cost |
+| Part | Qty | Why it is needed |
 |---|---|---|
-| 6 V 3 W solar panel (one is already in hand) | 1 | ₹500 |
-| PCBs (after the circuit is tested) | 5 | ₹1,800 |
-| PCB connectors, sockets and diodes | - | ₹300* |
-| Weatherproof boxes | 4 | ₹1,070* |
+| Resistors: 1k and 2k | 9 each | Lower the Nano's 5 V signals to the radio's 3.3 V (3 per new unit) |
+| Resistors: 100k | 6 | Halve the battery voltage so the Nano can measure it (battery %) |
+| Resistors: 10k | 3 | Keep the relays off while the Nano starts |
+| 1N5819 diodes | 7 | Stop current flowing backwards in the power path |
+| 470 µF and 100 nF capacitors | 4 and 8 | Steady the supply when the radio sends |
+| Perfboard | 3 | Carries the circuit in place of a printed board |
+
+## Used instead of buying
+
+| Not bought | Used instead | Saves |
+|---|---|---|
+| Raspberry Pi 4 | The laptop is the gateway. If it stops, the pumps stop by themselves within 60 s | the Pi |
+| Printed boards (PCB) | Perfboard. The PCB design stays in the repository and can be ordered later | about ₹1,800 |
+| 5 V 2 A adapter and jack | A phone charger marked 5 V 2 A and an old USB cable, cut open (red +, black -) | ₹198 |
+| Second solar panel | One panel in hand. Nodes without a panel charge over USB-C | about ₹500 |
+| Second cell per node | One cell per node | ₹458 |
+| Weatherproof boxes | Lidded plastic food boxes (about ₹50 each) | about ₹870 |
+| Resistor kit, spares | Loose resistors, no spares | about ₹550 |
+
+To save about ₹1,350 more, leave out soil node 3 and carry soil node 2 away for the
+wireless test instead.
 
 ## Notes
 
-- **Two pumps instead of one pump and two valves (decided 22 Dec 2026):** the low-cost 12 V
-  water valve and the R385 pump are out of stock on robu.in. A 1/4 inch valve is listed
-  at about ₹689 each (stock not checked). One small
-  5 V pump per zone does the same job with no valves, 12 V adapter or 12 V to 5 V
-  converter. The PCB does not change.
+- One pump per zone instead of one pump and two valves (decided 22 Dec 2026): the
+  low-cost valves and the R385 pump were out of stock on robu.in.
 - The pumps lift about 40 to 110 cm and must stay under water. Keep the pipe's end
   above the tank's water level, or water keeps flowing after the pump stops.
-- The pipe is 6 mm inside, not 5 mm: no 5 mm tube was found on robu.in.
 - robu.in's 2-cell 18650 holders are wired in series (7.4 V): do not buy those.
 - The panel in hand (5.8 V, 567 mA, 7 V open circuit) has a suitable voltage for the
-  charger. The second panel must also be a 6 V type, 7 V open circuit at most.
-- The charger, booster and cells are in Order 1 so they can be measured and tested
-  before the PCB is ordered.
-- The Raspberry Pi 4 is expected to be borrowed. The laptop is the backup.
+  charger. Never connect a 9 V or 12 V panel.
+- Do not connect the battery to the booster's load until the booster is set to 5.2 V.
