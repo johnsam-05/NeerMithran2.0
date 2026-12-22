@@ -191,6 +191,19 @@ def test_lost_hello_is_asked_for_again(farm):
     asyncio.run(scenario())
 
 
+def test_reflashed_node_gives_up_its_old_pump(farm):
+    async def scenario():
+        farm.db.update_node("N01", capabilities="SOIL+DHT+TANK+PUMP")      # it was the all-in-one node
+        water(farm)
+        soil(farm, "N01", 5, BV="3.90")                                    # now a soil node; its HELLO was lost
+        soil(farm, "N01", 5, BV="3.90")
+        assert farm.fake.pings == [("N01", "PING")]
+        farm.on_frame(Frame("HELLO", "N01", 3, {"FW": "2.1.0", "CAP": "SOIL+DHT+BAT", "INT": "20", "DRY": "0"}), Line())
+        await farm.control_zone("Z1")
+        assert farm.fake.commands() == [("W01", {"PUMP": 1, "DUR": 60})]
+    asyncio.run(scenario())
+
+
 # ---- battery ----------------------------------------------------------------------
 def test_battery_percent():
     assert battery_percent(None) is None

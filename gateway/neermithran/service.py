@@ -405,7 +405,7 @@ class Gateway:
             self._on_hello(frame)
         elif frame.type == protocol.TEL:
             self._on_telemetry(frame, now)
-            self._ask_hello_if_unknown(frame.node, now)
+            self._ask_hello_if_unknown(frame, now)
         self.publish_node(frame.node)
 
     def _on_node_restart(self, node_id: str) -> None:
@@ -425,14 +425,22 @@ class Gateway:
         )
         asyncio.ensure_future(self.sync_node_config(frame.node))
 
-    def _ask_hello_if_unknown(self, node_id: str, now: float) -> None:
+    def _ask_hello_if_unknown(self, frame: Frame, now: float) -> None:
         """HELLO is sent once at power-on and can be lost on the radio.
 
-        Without it the gateway doesn't know what the node can do, so ask for
-        it again. The node has just reported, so it is listening now.
+        Without it the gateway doesn't know what the node can do, or, after
+        the board was flashed for another job, still believes the old answer
+        (and could command a pump that is gone). The report itself shows the
+        difference, so ask again. The node has just sent: it is listening now.
         """
+        node_id = frame.node
         node = self.db.get_node(node_id)
-        if node is None or node["capabilities"] or now - self._hello_asked.get(node_id, 0) < ASK_HELLO_EVERY_S:
+        if node is None:
+            return
+        caps = capabilities(node)
+        known = bool(caps) and all((cap in caps) == (key in frame.fields)
+                                   for key, cap in (("P", "PUMP"), ("P2", "PUMP2"), ("BV", "BAT")))
+        if known or now - self._hello_asked.get(node_id, 0) < ASK_HELLO_EVERY_S:
             return
         self._hello_asked[node_id] = now
         try:

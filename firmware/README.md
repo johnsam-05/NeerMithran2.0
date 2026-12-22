@@ -50,6 +50,16 @@ A Nano that was used before keeps its saved report interval; change it on the
 dashboard's node page. Boards 1 to 4 are compiled and simulated, not yet
 tested on hardware.
 
+Setting up a new node:
+
+1. After the first flash of a new E220, unplug the node and plug it in again: the
+   radio may pass on no packets until then (seen on the receiver).
+2. Set the reused N01 to report every 20 s. It keeps the demo's fast setting
+   otherwise, which crowds the channel the nodes share.
+3. Enter W01's tank height. Dry-run protection is off until it is set.
+4. For the zone 3 wireless test, keep Demo mode **off**: it replaces the real
+   soil readings.
+
 In the dashboard, register W01 in zone 1 (its pump 1 then waters zone 1). In
 Settings, Zones: set zone 2 to "W01, pump 2" and zone 3 to "No watering, only
 measure".
