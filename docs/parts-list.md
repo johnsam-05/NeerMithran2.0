@@ -5,7 +5,7 @@ own Nano, E220 radio and antenna. Two of each are in hand (nodes A and B), with 
 set of sensors. Soil node 3 was dropped to save money: soil node 2 is carried away
 to prove the wireless link instead. **Nothing has been ordered yet.**
 
-## From robu.in: ₹2,944
+## From robu.in: ₹2,931
 
 Price and stock were read from the live robu.in pages on 22 Dec 2026; all were in
 stock. Delivery is free above ₹999.
@@ -15,7 +15,7 @@ stock. Delivery is free above ₹999.
 | [Nano V3.0, CH340, USB-C](https://robu.in/product/atmega328p-5v-nano-v3-0-development-board-16mhz-ch340-type-c/) | 1317985 | 2 | ₹466 | The brain of each unit. 4 units, 2 in hand |
 | [Ebyte E220-900T22D LoRa module](https://robu.in/product/ebyte-e220-900t22d-lora-wireless-uart-module-rssi-ism-868mhz-915mhz-22dbm-module-lora-spread-spectrum-uart-interface-sma-k-antenna/) | R150366 | 2 | ₹1,362 | The radio of each unit. 4 units, 2 in hand. Exactly this model, or it may not talk to the other two |
 | [865-868 MHz antenna, SMA male](https://robu.in/product/865-868-mhz-1dbi-gain-rubber-duck-antenna/) | 778994 | 2 | ₹178 | One per radio. Sending without an antenna can damage the radio |
-| [Capacitive soil moisture sensor](https://robu.in/product/capacitive-soil-moisture-sensor-v2-0/) | 130230 | 1 | ₹51 | For soil node 2. Node 1 keeps the one in hand |
+| [Resistive soil moisture sensor with LM393 board](https://robu.in/product/soil-moisture-meter-soil-humidity-sensor-water-sensor-soil-hygrometer-ardunio/) | 12251 | 1 | ₹38 | For soil node 2. Node 1 keeps the one in hand. Use its A0 (analog) pin. The probe rusts in wet soil over time, so check it before the final demo |
 | [3-6 V mini submersible pump](https://robu.in/product/dc-3-6-v-mini-micro-submersible-water-pump/) | 301183 | 2 | ₹90 | One each for zones 1 and 2 |
 | [Water pump pipe, 1 m, 6 mm inside](https://robu.in/product/1m-long-water-pipe/) | 1307998 | 2 | ₹138 | One per pump. Pump outlet is 7.5 mm outside: warm the pipe end to push it on |
 | [2-channel 5 V relay module](https://robu.in/product/2-channel-isolated-5v-10a-relay-module-opto-coupler-arduino-pic-avr-dsp-arm/) | 31557 | 1 | ₹65 | Lets the Nano switch the two pumps. Switches on LOW |
