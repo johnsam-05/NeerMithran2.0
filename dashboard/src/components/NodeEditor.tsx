@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, type Node } from "../api";
 import { ago, dateTime, num, pct } from "../format";
 import { useStore } from "../store";
-import { Notice, OnlineDot } from "./ui";
+import { Battery, Notice, OnlineDot } from "./ui";
 
 function numberOrNull(value: string): number | null {
   return value.trim() === "" ? null : Number(value);
@@ -186,6 +186,18 @@ export function NodeEditor({ node, onClose }: { node: Node; onClose: () => void 
                 <td className="muted">Sensors</td>
                 <td>{node.capabilities.join(", ") || "—"}</td>
               </tr>
+              {has("BAT") && (
+                <tr>
+                  <td className="muted">Battery</td>
+                  <td>
+                    {latest?.battery_pct != null ? (
+                      <span className="row" style={{ gap: 8 }}>
+                        <Battery pct={latest.battery_pct} /> <span className="muted small">{num(latest.battery_v, " V")} · estimate; reads high while charging</span>
+                      </span>
+                    ) : "no reading"}
+                  </td>
+                </tr>
+              )}
               <tr>
                 <td className="muted">Firmware</td>
                 <td>{node.firmware ?? "—"}</td>

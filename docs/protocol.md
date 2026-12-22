@@ -39,7 +39,7 @@ $TEL,N01,42,SR=612,T=31.4,H=58.0,D=7.2,P=0,F=0,UP=3600*3C
 | Key | Meaning |
 |---|---|
 | `FW` | Firmware version, e.g. `2.0.0` |
-| `CAP` | Capabilities joined by `+`: `SOIL`, `DHT`, `TANK`, `PUMP` |
+| `CAP` | Capabilities joined by `+`: `SOIL`, `DHT`, `TANK`, `PUMP`, `PUMP2` (a second pump), `BAT` (battery) |
 | `INT` | Report interval in seconds |
 | `DRY` | Tank-dry cut-off distance in cm stored on the node (`0` = disabled) |
 
@@ -51,7 +51,9 @@ $TEL,N01,42,SR=612,T=31.4,H=58.0,D=7.2,P=0,F=0,UP=3600*3C
 | `T` | Air temperature, °C |
 | `H` | Relative humidity, % |
 | `D` | Ultrasonic distance from sensor to water surface, cm. The gateway converts it to tank % using the tank height set on the dashboard. |
-| `P` | Pump relay state, `0` / `1` |
+| `P` | Pump 1 relay state, `0` / `1` |
+| `P2` | Pump 2 relay state, `0` / `1` (only nodes with two pumps) |
+| `BV` | Battery voltage, V (only battery nodes). The gateway converts it to an approximate %. |
 | `F` | Fault bitmask (below) |
 | `UP` | Uptime, seconds |
 
@@ -80,8 +82,12 @@ Fault bits:
 
 | Key | Meaning |
 |---|---|
-| `PUMP` | `1` on, `0` off |
-| `DUR` | Required with `PUMP=1`: run time in seconds (1–900) |
+| `PUMP` | Pump 1: `1` on, `0` off |
+| `PUMP2` | Pump 2: `1` on, `0` off. One command switches one pump. |
+| `DUR` | Required to switch on: run time in seconds (1–900) |
+
+The second pump has its own key, not a pump number next to `PUMP`: a node with
+older firmware then refuses the command (`ARG`) and never runs the wrong pump.
 
 `PUMP=1` is a **lease**: the node turns the pump off by itself when `DUR`
 expires. The gateway renews the lease while it still wants water. If the
@@ -98,6 +104,11 @@ gateway crashes or the radio link drops, the pump stops on its own.
 
 ## Reliability
 
+- `HELLO` can be lost too. When a node reports without the gateway knowing its
+  capabilities, the gateway sends it a `PING` (at most every 30 s).
+- Soil nodes add a random 0–3 s to every report interval, so two nodes that
+  collide once do not keep colliding. The water node keeps exact time, because
+  the gateway plans its commands around the node's reports.
 - Telemetry is fire-and-forget; a lost reading is replaced by the next one.
 - `CMD` and `CFG` must be acknowledged. The gateway waits 1.5 s for an `ACK`
   and retries up to 3 times before raising an alert on the dashboard.
@@ -105,6 +116,8 @@ gateway crashes or the radio link drops, the pump stops on its own.
   again but does not apply the command twice.
 
 ## Node-side safety (works even without the gateway)
+
+Each pump has its own lease and run time; a dry tank stops both.
 
 1. Pump lease expiry (above).
 2. A single lease is at most 15 minutes, and the pump never runs more than

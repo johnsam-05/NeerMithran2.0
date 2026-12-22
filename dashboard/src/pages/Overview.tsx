@@ -9,7 +9,7 @@ import { useStore } from "../store";
 
 export function Overview() {
   const { zones, nodes, events } = useStore();
-  const zoneList = Object.values(zones).sort((a, b) => (a.id === "SIM" ? 1 : b.id === "SIM" ? -1 : a.id.localeCompare(b.id)));
+  const zoneList = Object.values(zones).sort((a, b) => Number(a.id.startsWith("SIM")) - Number(b.id.startsWith("SIM")) || a.id.localeCompare(b.id));
   const pending = Object.values(nodes).filter((n) => !n.registered);
 
   return (

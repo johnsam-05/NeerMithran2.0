@@ -1,7 +1,7 @@
 import { ChevronRight, Cpu } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { NodeEditor } from "../components/NodeEditor";
-import { OnlineDot } from "../components/ui";
+import { Battery, OnlineDot } from "../components/ui";
 import { ago, num, pct } from "../format";
 import { useStore } from "../store";
 import type { Node } from "../api";
@@ -15,7 +15,8 @@ function readingSummary(n: Node) {
   if (r.humidity !== null) parts.push(`RH ${pct(r.humidity)}`);
   if (r.tank_pct !== null) parts.push(`tank ${pct(r.tank_pct)}`);
   else if (r.distance_cm !== null) parts.push(`distance ${num(r.distance_cm, " cm")}`);
-  if (r.pump !== null) parts.push(`pump ${r.pump ? "ON" : "off"}`);
+  if (r.pump2 !== null) parts.push(`pump 1 ${r.pump ? "ON" : "off"}`, `pump 2 ${r.pump2 ? "ON" : "off"}`);
+  else if (r.pump !== null) parts.push(`pump ${r.pump ? "ON" : "off"}`);
   return <span className="tabular">{parts.join(" · ")}</span>;
 }
 
@@ -54,6 +55,7 @@ export function Nodes() {
                   <th>Zone</th>
                   <th>Sensors</th>
                   <th>Latest</th>
+                  <th>Battery</th>
                   <th>Last heard</th>
                   <th />
                 </tr>
@@ -75,6 +77,9 @@ export function Nodes() {
                     <td>{n.registered ? (n.zone_name ?? "—") : <span className="muted">unassigned</span>}</td>
                     <td className="small">{n.capabilities.join(", ") || "—"}</td>
                     <td className="small">{readingSummary(n)}</td>
+                    <td className="small">
+                      {n.latest?.battery_pct != null ? <Battery pct={n.latest.battery_pct} /> : <span className="muted">—</span>}
+                    </td>
                     <td className="small muted">{ago(n.last_seen)}</td>
                     <td>
                       <ChevronRight size={16} className="muted" />

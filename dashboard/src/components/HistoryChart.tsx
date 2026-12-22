@@ -203,7 +203,8 @@ export function ZoneHistory({ zone }: { zone: Zone }) {
   const [range, setRange] = useState<Range>("1");
   const members = zone.nodes.map((id) => nodes[id]).filter(Boolean);
   const soilNodes = members.filter((n) => n.capabilities.includes("SOIL")).slice(0, 3);
-  const tankNodes = members.filter((n) => n.capabilities.includes("TANK")).slice(0, 3);
+  const pumpUnit = zone.pump_unit && !zone.nodes.includes(zone.pump_unit) ? nodes[zone.pump_unit] : undefined;
+  const tankNodes = [...members, ...(pumpUnit ? [pumpUnit] : [])].filter((n) => n.capabilities.includes("TANK")).slice(0, 3);
   const ids = [...new Set([...soilNodes, ...tankNodes].map((n) => n.id))];
   const history = useHistory(ids, Number(range));
   const threshold = zone.decision.threshold;
@@ -224,7 +225,7 @@ export function ZoneHistory({ zone }: { zone: Zone }) {
             hours={range}
             history={history}
             series={soilNodes.map((node, i) => ({ node, color: SERIES[i] }))}
-            refs={threshold ? [
+            refs={threshold && !zone.monitor_only ? [
               { y: threshold.value, label: `start ${threshold.value.toFixed(0)}%` },
               { y: threshold.stop_at, label: `stop ${threshold.stop_at.toFixed(0)}%` },
             ] : []}

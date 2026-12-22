@@ -4,6 +4,7 @@
 import { CloudRain, Droplets, LogOut, Power, Settings2, Square, Sun, ThermometerSun, TriangleAlert, Waves } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { api, type Lang, type Zone } from "./api";
+import { Battery } from "./components/ui";
 import { DemoBanner } from "./components/DemoBanner";
 import { useAuth } from "./auth";
 import { useStore } from "./store";
@@ -35,6 +36,8 @@ const TEXT = {
     noData: "No news from the field unit.",
     noDataDetail: "Check that the field unit has power. If it still does not work, call the admin.",
     noPump: "Pump unit is not connected.",
+    measuring: "Only measuring here. This field has no pump.",
+    battery: "Battery",
     start: "Start water",
     minutes: "10 minutes",
     stop: "Stop water",
@@ -74,6 +77,8 @@ const TEXT = {
     noData: "வயல் கருவியிலிருந்து தகவல் வரவில்லை.",
     noDataDetail: "வயல் கருவிக்கு மின்சாரம் உள்ளதா என பாருங்கள். சரியாகவில்லை என்றால் நிர்வாகியை அழையுங்கள்.",
     noPump: "மோட்டார் கருவி இணைக்கப்படவில்லை.",
+    measuring: "இங்கு அளவீடு மட்டுமே. இந்த வயலுக்கு மோட்டார் இல்லை.",
+    battery: "பேட்டரி",
     start: "தண்ணீர் விடு",
     minutes: "10 நிமிடம்",
     stop: "தண்ணீரை நிறுத்து",
@@ -148,6 +153,8 @@ function ZonePanel({ zone, t }: { zone: Zone; t: T }) {
     status = <Big tone="critical" icon={<TriangleAlert size={40} />} title={t.tankLow} detail={t.tankLowDetail} />;
   } else if (soil === null) {
     status = <Big tone="warning" icon={<TriangleAlert size={40} />} title={t.noData} detail={t.noDataDetail} />;
+  } else if (zone.monitor_only) {
+    status = <Big tone="good" icon={<Droplets size={40} />} title={t.measuring} />;
   } else if (!pumpNode) {
     status = <Big tone="warning" icon={<TriangleAlert size={40} />} title={t.noPump} detail={t.noDataDetail} />;
   } else if (zone.mode === "manual") {
@@ -199,7 +206,13 @@ function ZonePanel({ zone, t }: { zone: Zone; t: T }) {
         )}
       </div>
 
-      <div className="simple-actions">
+      {members.filter((n) => n.latest?.battery_pct != null).map((n) => (
+        <p key={n.id} className="row" style={{ gap: 10, fontSize: "1.1rem", margin: "4px 0" }}>
+          <Battery pct={n.latest!.battery_pct!} /> {t.battery}: {n.name}
+        </p>
+      ))}
+
+      {!zone.monitor_only && <div className="simple-actions">
         {zone.pump_on ? (
           <button className="simple-btn stop" disabled={busy} onClick={() => act(() => api.pump(zone.id, false))}>
             <Square size={26} aria-hidden /> {busy ? t.busy : t.stop}
@@ -210,7 +223,7 @@ function ZonePanel({ zone, t }: { zone: Zone; t: T }) {
             <span className="simple-btn-sub">{t.minutes}</span>
           </button>
         )}
-      </div>
+      </div>}
       {error && <p className="simple-error">{error}</p>}
     </section>
   );

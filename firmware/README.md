@@ -34,6 +34,26 @@ arduino-cli compile --upload -p COM7 --fqbn arduino:avr:nano:cpu=atmega328 firmw
 Close the gateway (or any serial monitor) before uploading: only one program
 can use the COM port at a time.
 
+## Which board is it?
+
+Set `NODE_BOARD` at the top of `firmware/node/config.h` before each flash:
+
+| `NODE_BOARD` | Node ID | Job |
+|---|---|---|
+| 0 | N01 | All-in-one demo node (default) |
+| 1 | N01 | Soil node of zone 1: soil, DHT11, battery |
+| 2 | N02 | Soil node of zone 2: soil, battery |
+| 3 | N03 | Soil node of zone 3, for wireless tests: soil, battery |
+| 4 | W01 | Water node: tank and two pumps |
+
+A Nano that was used before keeps its saved report interval; change it on the
+dashboard's node page. Boards 1 to 4 are compiled and simulated, not yet
+tested on hardware.
+
+In the dashboard, register W01 in zone 1 (its pump 1 then waters zone 1). In
+Settings, Zones: set zone 2 to "W01, pump 2" and zone 3 to "No watering, only
+measure".
+
 ## Switching the node to LoRa
 
 1. Wire the E220 to the node and to the receiver Nano (see the wiring guide).

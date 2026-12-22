@@ -24,6 +24,28 @@ ultrasonic tank sensor, and a relay that switches the pump. Pin numbers match
 
 A bare 4-pin DHT11 (not on a module) needs a 10 kΩ resistor between DATA and 5V.
 
+## Separate soil and water nodes (planned hardware, not tested yet)
+
+The radio is wired the same way on every node (see below).
+
+**Soil nodes** (`NODE_BOARD` 1 to 3): soil sensor on A3, DHT11 on D3 (node 1
+only), and the battery level on A6:
+
+```
+ Battery (+) ──[100k]──┬──[100k]── GND
+                       ├── A6
+                       └──[100 nF]── GND
+```
+
+Never connect more than one cell's voltage (4.2 V) here: cells only in parallel.
+
+**Water node** (`NODE_BOARD` 4): ultrasonic sensor on D9 and D10, relay input 1
+(pump 1, zone 1) on **D8**, relay input 2 (pump 2, zone 2) on **D11**. The
+2-channel relay board switches on when its input is LOW. Put a 10 kΩ resistor
+from each input to 5V, so the pumps stay off while the Nano starts. Everything,
+pumps included, runs from one 5 V 2 A supply; the pump current goes through the
+relay contacts, never through the Nano.
+
 ## Pump circuit
 
 The pump gets its **own power supply**. Never power it from the Nano.

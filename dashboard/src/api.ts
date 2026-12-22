@@ -14,6 +14,9 @@ export interface Reading {
   distance_cm: number | null;
   tank_pct: number | null;
   pump: number | null;
+  pump2: number | null;
+  battery_v: number | null;
+  battery_pct: number | null;
   faults: number;
 }
 
@@ -61,6 +64,7 @@ export interface ZoneDecision {
   soil_sources: number;
   tank_pct: number | null;
   pump_node: string | null;
+  pump_ch: number;
   threshold: Threshold;
   summary: string;
   updated_at: number;
@@ -78,6 +82,14 @@ export interface Zone {
   pump_on: boolean;
   manual_until: number;
   cooldown_until: number;
+  /** The zone only measures: it has no pump. */
+  monitor_only: boolean;
+  /** Pump chosen in Settings; null = the pump node placed in this zone. */
+  pump_node_id: string | null;
+  pump_ch: number;
+  /** The pump that waters this zone, also while its node is offline. */
+  pump_unit: string | null;
+  pump_unit_ch: number | null;
   decision: Partial<ZoneDecision>;
   nodes: string[];
 }
