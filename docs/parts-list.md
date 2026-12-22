@@ -22,7 +22,7 @@ rest are from online listings. Check the live price before paying.
 | T-joints and 8 mm to 5 mm reducers | 1 set | ₹150* | The pump's ports are about 8.5 mm outside |
 | TP4056 charger module **with protection** (6 pads) | 2 | ₹100* | Labels must include OUT+ and OUT- |
 | MT3608 booster module | 2 | ₹100* | Set to 5.2 V before use |
-| 18650 holder, single cell, with wires | 4 | ₹100* | Two per soil node, joined + to + and - to - |
+| 2 x 18650 holder, **parallel**, with wires (BH2P) | 2 | ₹80 | Must say parallel or 3.7 V. Not 7.4 V: that is series |
 | 18650 cells | 4 | ₹800 | Known brand, all the same model, bought together |
 | Perfboard, wires, resistors, capacitors | - | ₹400* | 1 kΩ, 2 kΩ, 10 kΩ, 100 kΩ; 470 µF; 100 nF |
 
