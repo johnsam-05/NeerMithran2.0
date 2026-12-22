@@ -37,8 +37,9 @@ stock. Delivery is free above ₹999.
 
 ## Notes
 
-- **Two pumps instead of one pump and two valves (proposed):** every suitable 12 V
-  water valve found on robu.in was out of stock, and so was the R385 pump. One small
+- **Two pumps instead of one pump and two valves (proposed):** the low-cost 12 V
+  water valve and the R385 pump are out of stock on robu.in. A 1/4 inch valve is listed
+  at about ₹689 each (stock not checked). One small
   5 V pump per zone does the same job with no valves, 12 V adapter or 12 V to 5 V
   converter. The PCB does not change.
 - The pumps lift about 40 to 110 cm and must stay under water. Keep the pipe's end
