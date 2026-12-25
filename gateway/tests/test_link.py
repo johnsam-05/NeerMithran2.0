@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 import pytest
 
@@ -219,7 +220,7 @@ def test_radio_command_waits_out_the_nodes_next_report():
         link.routes["N01"] = "fake"
         loop = asyncio.get_running_loop()
         # Last report heard 0.85 s ago: the next one is due in 0.15 s.
-        link.last_heard["N01"] = loop.time() - 0.85
+        link._last_report["N01"] = (time.monotonic() - 0.85, 1)
         fake.reply = lambda frame: Frame("ACK", "N01", 2, {"REF": str(frame.seq), "OK": "1"})
         start = loop.time()
         await link.request("N01", "CMD", {"PUMP": 0})
@@ -227,6 +228,53 @@ def test_radio_command_waits_out_the_nodes_next_report():
 
     waited = run(scenario())
     assert 0.35 <= waited < 1.0  # held back until just after the report
+
+
+def test_radio_command_waits_out_the_reports_of_other_nodes():
+    """Three tries in a row met another node's report, so a setting was not taken."""
+    async def scenario(ages):
+        link = LinkManager(lambda f, t: None)
+        link.RADIO_GUARD_S, link.RADIO_SLOT_MAX_S = 0.3, 0.6
+        fake = FakeTransport()
+        link.attach(fake)
+        link.radio.add("fake")
+        link.interval_for = lambda node: 1.0
+        for node, age in ages.items():
+            link.routes[node] = "fake"
+            link._last_report[node] = (time.monotonic() - age, 1)
+        fake.reply = lambda frame: Frame("ACK", "N01", 2, {"REF": str(frame.seq), "OK": "1"})
+        start = time.monotonic()
+        await link.request("N01", "CMD", {"PUMP": 0})
+        return time.monotonic() - start
+
+    assert run(scenario({"N01": 0.2, "N02": 0.3})) < 0.1            # nobody is about to send
+    assert 0.35 <= run(scenario({"N01": 0.2, "N02": 0.85})) < 0.6   # N02 is
+    assert run(scenario({"N01": 0.2, "N02": 4.85})) < 0.1           # N02 has been silent for long
+    crowd = {"N01": 0.2, "N02": 0.8, "N03": 0.45, "N04": 0.1}
+    assert run(scenario(crowd)) < 0.9                               # never held back for ever
+
+
+def test_the_real_time_between_reports_is_learned():
+    """A soil node adds its own extra time (1.9 to 4.3 s) to the interval."""
+    link = LinkManager(lambda f, t: None)
+    interval = 5
+    link.interval_for = lambda node: interval
+    link._note_report(Frame("TEL", "N01", 7, {}))
+
+    def ago(seconds, seq):
+        link._last_report["N01"] = (time.monotonic() - seconds, seq)
+
+    assert 4.9 < link._report_due_in("N01") <= 5
+    ago(6.9, 7)
+    link._note_report(Frame("TEL", "N01", 8, {}))
+    assert 6.8 < link._report_due_in("N01") <= 6.95
+    ago(13.8, 8)
+    link._note_report(Frame("TEL", "N01", 10, {}))       # one was lost: says nothing about the rhythm
+    ago(1.0, 10)
+    link._note_report(Frame("TEL", "N01", 11, {}))       # early, because a pump was switched
+    assert 6.8 < link._report_due_in("N01") <= 6.95
+    interval = 20                                        # new setting: the old rhythm is void
+    assert 19 < link._report_due_in("N01") <= 20
 
 
 def test_late_ack_during_retry_pause_is_accepted():

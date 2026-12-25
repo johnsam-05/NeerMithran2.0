@@ -164,12 +164,16 @@ class LinkManager:
     receiver announced itself as a LoRa receiver) commands go one at a time,
     also to different nodes: while the receiver sends the second one, it could
     not hear the answer to the first. They wait longer for the ACK, avoid the
-    moment the node's next report is due, and retry after a random pause.
+    moments when any node's next report is due, and retry after a random pause.
     """
 
     ACK_TIMEOUT_S = 1.5          # USB cable
     RADIO_ACK_TIMEOUT_S = 3.0    # LoRa: command + ACK airtime and node work
-    RADIO_GUARD_S = 0.9          # don't start a send this close to a node's next report
+    # A command and its answer take about 1 s, and a report is on its way for 0.4 s
+    # before it is heard here: don't start a send this close to any node's next report.
+    RADIO_GUARD_S = 1.4
+    RADIO_SLOT_MAX_S = 4.0       # ... but never wait longer than this for a quiet moment
+    LONGEST_EXTRA_S = 5.0        # a soil node adds up to 4.3 s to its interval (firmware config.h)
     RADIO_RETRY_PAUSE_S = (0.2, 0.8)
     # Send to a sleeping node only this soon after its report. It sleeps about 1.9 s
     # after the report is heard here, and a message needs about 0.7 s to reach it.
@@ -194,6 +198,8 @@ class LinkManager:
         self.log_lines: list[str] = []
         self.radio: set[str] = set()                  # transports that are LoRa receivers
         self.last_heard: dict[str, float] = {}        # node -> monotonic time of its last frame
+        self._last_report: dict[str, tuple[float, int]] = {}  # node -> monotonic time and number of its last report
+        self._period: dict[str, float] = {}          # node -> measured time between two reports (s)
         self.interval_for: Callable[[str], float | None] = lambda node: None
         self.sleeps: Callable[[str], bool] = lambda node: False  # asleep between its reports?
         self._awaiting: dict[str, list[asyncio.Future]] = {}     # resolved by the node's next frame
@@ -266,6 +272,8 @@ class LinkManager:
         self.routes[frame.node] = transport.name
         self.last_radio_node[transport.name] = frame.node
         self.last_heard[frame.node] = time.monotonic()
+        if frame.type == protocol.TEL:
+            self._note_report(frame)
         for waiter in self._awaiting.pop(frame.node, []):
             if not waiter.done():
                 waiter.set_result(None)
@@ -318,19 +326,45 @@ class LinkManager:
         self._transport_for(node).send(line)
         return seq
 
-    async def _radio_slot(self, node: str) -> None:
-        """Wait if the node's next report is about to go out.
+    def _note_report(self, frame: Frame) -> None:
+        """Learn a node's real rhythm: a soil node adds its own extra time to the interval."""
+        now = time.monotonic()
+        interval = self.interval_for(frame.node)
+        last = self._last_report.get(frame.node)
+        # Only two reports with nothing between them show it; a pump that starts
+        # or stops makes the node report early.
+        if interval and last and frame.seq == last[1] + 1 and interval - 0.5 <= now - last[0]:
+            self._period[frame.node] = now - last[0]
+        self._last_report[frame.node] = (now, frame.seq)
 
-        Reports come every ``interval`` seconds, timed from the last frame
-        heard; a command sent just before one would collide with it.
-        """
+    def _report_due_in(self, node: str) -> float | None:
+        """Seconds until the node's next report is heard, or None if unknown."""
         interval = self.interval_for(node)
-        heard = self.last_heard.get(node)
-        if not interval or heard is None:
-            return
-        remaining = interval - (time.monotonic() - heard) % interval
-        if remaining < self.RADIO_GUARD_S:
-            await asyncio.sleep(remaining + 0.25)
+        last = self._last_report.get(node)
+        if not interval or last is None:
+            return None
+        period = self._period.get(node, interval)
+        if not interval - 0.5 <= period <= interval + self.LONGEST_EXTRA_S:
+            period = interval           # measured before its interval was changed
+        since = time.monotonic() - last[0]
+        if since > 4 * period:
+            return None                 # gone, or its rhythm is no longer known
+        return period - since % period
+
+    async def _radio_slot(self, node: str) -> None:
+        """Wait for a moment in which no node on this radio is about to report.
+
+        A command sent just before a report would collide with it, whichever
+        node the report comes from.
+        """
+        via = self.routes.get(node)
+        latest = time.monotonic() + self.RADIO_SLOT_MAX_S
+        while (left := latest - time.monotonic()) > 0:
+            due = [d for n, t in self.routes.items() if t == via and (d := self._report_due_in(n)) is not None]
+            near = [d for d in due if d < self.RADIO_GUARD_S]
+            if not near:
+                return
+            await asyncio.sleep(min(max(near) + 0.25, left))
 
     async def wait_awake(self, node: str) -> None:
         """Wait until a sleeping node listens: just after its next report.
