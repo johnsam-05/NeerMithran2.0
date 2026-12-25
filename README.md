@@ -27,6 +27,7 @@ working without internet.
 - [Architecture](docs/architecture.md)
 - [Link protocol](docs/protocol.md)
 - [Wiring](docs/wiring.md)
+- [Schematics: soil node, water node, gateway receiver](docs/schematics/neermithran-schematics.pdf)
 - [Telegram bot](docs/telegram.md)
 - [Range test phone app](docs/range-app.md)
 - [Review demo script](docs/review-demo.md)
