@@ -287,3 +287,33 @@ def test_simulator_shows_two_pumps_and_a_measuring_zone(client):  # noqa: F811
     battery = {n["id"]: n["latest"]["battery_pct"] for n in client.get("/api/nodes").json()}
     assert battery["SIM-L3"] and battery["SIM-W1"] is None
     assert "battery_pct" in client.get("/api/nodes/SIM-L3/readings.csv").text.splitlines()[0]
+
+
+def test_sleep_follows_the_report_interval(farm):
+    farm.db.update_node("N02", capabilities="SOIL+BAT+SLP", report_interval_s=59)
+    assert not farm.link.sleeps("N02")
+    farm.db.update_node("N02", report_interval_s=60)
+    assert farm.link.sleeps("N02")
+    assert farm.node_view(farm.db.get_node("N02"))["sleeps"] is True
+    farm.db.update_node("W01", report_interval_s=300)
+    assert not farm.link.sleeps("W01")  # the pumps' node never sleeps
+    assert not farm.link.sleeps("N99")
+
+
+def test_a_sleeping_nodes_soil_value_is_used_at_once(farm):
+    async def scenario():
+        farm.db.update_node("N02", capabilities="SOIL+BAT+SLP", report_interval_s=300)
+        for pct in (20, 20, 20, 70):
+            soil(farm, "N02", pct, BV="3.9")
+            soil(farm, "N01", pct, BV="3.9")
+        assert farm.db.latest_reading("N02")["soil_pct"] == pytest.approx(70, abs=0.2)
+        assert farm.db.latest_reading("N01")["soil_pct"] == pytest.approx(20, abs=0.2)  # awake: filtered
+        farm.calibrate_soil("N02", "wet")
+        assert farm.db.get_node("N02")["soil_wet_raw"] == farm.db.latest_reading("N02")["soil_raw"]
+
+    asyncio.run(scenario())
+
+
+def test_a_sleeping_node_is_not_called_offline_too_early(farm):
+    farm.db.update_node("N02", capabilities="SOIL+BAT+SLP", report_interval_s=300)
+    assert farm._offline_after(farm.db.get_node("N02")) == pytest.approx(1050)

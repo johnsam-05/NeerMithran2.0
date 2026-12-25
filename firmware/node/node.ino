@@ -8,6 +8,11 @@
 #include <EEPROM.h>
 #include "config.h"
 
+#if CAN_SLEEP
+#include <avr/sleep.h>
+#include <avr/wdt.h>
+#endif
+
 #if HAS_DHT
 #include <DHT.h>
 DHT dht(DHT_PIN, DHT11);
@@ -65,6 +70,10 @@ Pump pumps[PUMP_COUNT] = {
   {PUMP2_PIN, false, 0, 0},
 #endif
 };
+#endif
+#if CAN_SLEEP
+unsigned long awakeSinceMs = 0;               // start of the current awake time
+unsigned long awakeForMs = AWAKE_AFTER_BOOT_MS;
 #endif
 uint8_t stickyFaults = 0;   // event faults, cleared after one report
 float lastDistanceCm = -1;  // -1 = unknown
@@ -138,6 +147,9 @@ void sendHello() {
 #if HAS_BATTERY
   strcat(caps, "BAT+");
 #endif
+#if CAN_SLEEP
+  strcat(caps, "SLP+");
+#endif
   size_t len = strlen(caps);
   if (len) caps[len - 1] = '\0';
   snprintf(fields, sizeof(fields), "FW=%s,CAP=%s,INT=%u,DRY=%u",
@@ -159,13 +171,29 @@ void loadSettings() {
 void saveSettings() { EEPROM.put(0, settings); }
 
 // ---- Sensors ----------------------------------------------------------------
-int readSoilRaw() {
+int readSoilOnce() {
   long sum = 0;
   for (uint8_t i = 0; i < 8; i++) {
     sum += analogRead(SOIL_PIN);
     delay(2);
   }
   return (int)(sum / 8);
+}
+
+int readSoilRaw() {
+#if CAN_SLEEP
+  // The gateway uses a sleeping node's reading as it is, because averaging over
+  // several reports would take many minutes. So drop a single spike here: the
+  // middle one of three.
+  int a = readSoilOnce();
+  delay(60);
+  int b = readSoilOnce();
+  delay(60);
+  int c = readSoilOnce();
+  return max(min(a, b), min(max(a, b), c));
+#else
+  return readSoilOnce();
+#endif
 }
 
 float readDistanceCm() {
@@ -418,6 +446,7 @@ void handleCfg(const char *fields, bool *ok, const char **err) {
     long v = atol(val);
     if (v < 2 || v > 3600) { *ok = false; *err = "ARG"; return; }
     settings.intervalS = (uint16_t)v;
+    reportWaitMs = v * 1000UL;  // from now on, not after the old wait
     changed = true;
   }
   if (findField(fields, "DRY", val, sizeof(val))) {
@@ -429,6 +458,17 @@ void handleCfg(const char *fields, bool *ok, const char **err) {
   if (!changed) { *ok = false; *err = "ARG"; return; }
   saveSettings();
 }
+
+#if CAN_SLEEP
+// Never shortens the time that is already promised.
+void stayAwake(unsigned long ms) {
+  unsigned long now = millis();
+  unsigned long used = now - awakeSinceMs;
+  if (used < awakeForMs && awakeForMs - used >= ms) return;
+  awakeSinceMs = now;
+  awakeForMs = ms;
+}
+#endif
 
 void handleLine(char *line) {
   char *start = strchr(line, '$');
@@ -459,6 +499,9 @@ void handleLine(char *line) {
 
   if (strcmp(node, NODE_ID) != 0 && strcmp(node, "*") != 0) return;
   uint16_t seq = (uint16_t)strtoul(seqText, NULL, 10);
+#if CAN_SLEEP
+  stayAwake(AWAKE_AFTER_COMMAND_MS);  // more may follow, or a retry if our answer is lost
+#endif
 
   if (strcmp(type, "PING") == 0) {
     sendHello();
@@ -507,6 +550,85 @@ void pollLink() {
   }
 }
 
+// ---- Sleep ------------------------------------------------------------------
+#if CAN_SLEEP
+extern volatile unsigned long timer0_millis;  // the counter behind millis()
+volatile bool wdtFired = false;
+uint16_t wdtSecondMs = 1000;                  // real length of the watchdog's "1 s"
+
+ISR(WDT_vect) { wdtFired = true; }
+
+// The watchdog timer is the only clock that runs in deep sleep. Here it only
+// wakes the chip; it never resets it. `period`: 6 = 1 s, 7 = 2 s, 8 = 4 s, 9 = 8 s.
+void wdtStart(uint8_t period) {
+  uint8_t bits = _BV(WDIE) | (period & 7) | (period & 8 ? _BV(WDP3) : 0);
+  cli();
+  wdt_reset();
+  wdtFired = false;
+  MCUSR &= ~_BV(WDRF);
+  WDTCSR = _BV(WDCE) | _BV(WDE);
+  WDTCSR = bits;
+  sei();
+}
+
+// The watchdog's clock is up to 10 % off, so it is compared with the crystal.
+void calibrateWdt() {
+  unsigned long start = millis();
+  wdtStart(6);
+  while (!wdtFired && millis() - start < 1500) {}
+  wdt_disable();
+  unsigned long ms = millis() - start;
+  if (wdtFired && ms > 700 && ms < 1400) wdtSecondMs = ms;
+}
+
+void deepSleep(uint8_t period) {
+  wdtStart(period);
+  set_sleep_mode(SLEEP_MODE_PWR_DOWN);
+  while (true) {
+    cli();
+    if (wdtFired) break;
+    sleep_enable();
+    sleep_bod_disable();
+    sei();
+    sleep_cpu();      // the instruction after sei() always runs: no wake-up is missed
+    sleep_disable();
+  }
+  // millis() stood still: add the time that has passed.
+  timer0_millis += (unsigned long)wdtSecondMs << (period - 6);
+  sei();
+  wdt_disable();
+}
+
+bool maySleep() {
+  return settings.intervalS >= SLEEP_FROM_S && lastReportMs != 0 && rxLen == 0 &&
+         !LINK.available() && millis() - awakeSinceMs >= awakeForMs;
+}
+
+// Sleeps until the next report is due. Radio and chip sleep together.
+void sleepUntilReport() {
+  unsigned long used = millis() - lastReportMs;
+  if (used + 2 * wdtSecondMs >= reportWaitMs) return;  // not worth it
+  debug("sleeping");
+  Serial.flush();
+  LINK.stopListening();
+  e220Sleep(LORA_M0_PIN, LORA_M1_PIN);
+  uint8_t adc = ADCSRA;
+  ADCSRA = 0;
+  for (;;) {
+    used = millis() - lastReportMs;
+    if (used >= reportWaitMs) break;
+    unsigned long left = reportWaitMs - used;
+    uint8_t period = 9;
+    while (period > 6 && ((unsigned long)wdtSecondMs << (period - 6)) > left) period--;
+    if (wdtSecondMs > left) break;
+    deepSleep(period);
+  }
+  ADCSRA = adc;
+  e220Wake(LORA_M0_PIN, LORA_M1_PIN);
+  LINK.listen();
+}
+#endif
+
 // ---- Arduino entry points -----------------------------------------------------
 void setup() {
 #if LINK_LORA
@@ -543,6 +665,10 @@ void setup() {
   randomSeed(seed);
   delay(random(REPORT_JITTER_MS));
 #endif
+#if CAN_SLEEP
+  calibrateWdt();
+  awakeSinceMs = millis();
+#endif
   debug("NeerMithran node " NODE_ID " v" FW_VERSION " ready");
   sendHello();
 }
@@ -566,5 +692,11 @@ void loop() {
     reportWaitMs += random(REPORT_JITTER_MS);
 #endif
     sendTelemetry();
+#if CAN_SLEEP
+    stayAwake(LISTEN_MS);
+#endif
   }
+#if CAN_SLEEP
+  if (maySleep()) sleepUntilReport();
+#endif
 }

@@ -29,6 +29,8 @@ export interface Node {
   simulated: boolean;
   online: boolean;
   capabilities: string[];
+  /** Asleep between its reports: settings reach it only after the next one. */
+  sleeps: boolean;
   firmware: string | null;
   report_interval_s: number | null;
   node_dry_cm: number | null;

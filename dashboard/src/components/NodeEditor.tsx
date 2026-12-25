@@ -5,6 +5,9 @@ import { ago, dateTime, num, pct } from "../format";
 import { useStore } from "../store";
 import { Battery, Notice, OnlineDot } from "./ui";
 
+// Same limit as SLEEP_FROM_S in the firmware (config.h) and the gateway.
+const SLEEP_FROM_S = 60;
+
 function numberOrNull(value: string): number | null {
   return value.trim() === "" ? null : Number(value);
 }
@@ -53,7 +56,10 @@ export function NodeEditor({ node, onClose }: { node: Node; onClose: () => void 
       changes.tank_min_pct = Number(tankMin || 0);
       if (changes.tank_height_cm === null) delete changes.tank_height_cm;
     }
-    act(() => api.updateNode(node.id, changes as Partial<Node>), node.registered ? "Saved." : "Node registered.");
+    const later = node.sleeps && "report_interval_s" in changes
+      ? " The node is asleep: it takes the new report time just after its next report."
+      : "";
+    act(() => api.updateNode(node.id, changes as Partial<Node>), (node.registered ? "Saved." : "Node registered.") + later);
   };
 
   const remove = () => {
@@ -108,6 +114,13 @@ export function NodeEditor({ node, onClose }: { node: Node; onClose: () => void 
             <label className="field">
               Report every (seconds)
               <input type="number" min={2} max={3600} value={interval} onChange={(e) => setReportInterval(e.target.value)} />
+              {has("SLP") && (
+                <span className="hint">
+                  {Number(interval) >= SLEEP_FROM_S
+                    ? "Sleep mode: saves battery between reports"
+                    : `Fast mode: always awake. ${SLEEP_FROM_S} or more = sleep mode`}
+                </span>
+              )}
             </label>
           </div>
 
@@ -213,7 +226,7 @@ export function NodeEditor({ node, onClose }: { node: Node; onClose: () => void 
             </tbody>
           </table>
           <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn" disabled={busy || !node.online} onClick={() => act(() => api.ping(node.id), "Ping sent — the node will answer with its details.")}>
+            <button className="btn" disabled={busy || !node.online} onClick={() => act(() => api.ping(node.id), node.sleeps ? "The node is asleep: it will be asked just after its next report." : "Ping sent — the node will answer with its details.")}>
               <Radio size={14} /> Ping
             </button>
             <a className="btn" href={`/api/nodes/${encodeURIComponent(node.id)}/readings.csv?hours=168`} download>

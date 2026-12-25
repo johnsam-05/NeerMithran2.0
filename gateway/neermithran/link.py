@@ -166,6 +166,8 @@ class LinkManager:
     RADIO_ACK_TIMEOUT_S = 3.0    # LoRa: command + ACK airtime and node work
     RADIO_GUARD_S = 0.9          # don't start a send this close to a node's next report
     RADIO_RETRY_PAUSE_S = (0.2, 0.8)
+    SLEEPER_AWAKE_S = 1.5        # a sleeping node surely still listens this long after a report
+    SLEEPER_TURN_S = 0.2         # give its radio time to change from sending to hearing
     RETRIES = 3
 
     def __init__(
@@ -186,6 +188,8 @@ class LinkManager:
         self.radio: set[str] = set()                  # transports that are LoRa receivers
         self.last_heard: dict[str, float] = {}        # node -> monotonic time of its last frame
         self.interval_for: Callable[[str], float | None] = lambda node: None
+        self.sleeps: Callable[[str], bool] = lambda node: False  # asleep between its reports?
+        self._awaiting: dict[str, list[asyncio.Future]] = {}     # resolved by the node's next frame
         self._node_locks: dict[str, asyncio.Lock] = {}
         self.stats = LinkStats()
         self.last_radio_node: dict[str, str] = {}     # transport -> node of its last frame
@@ -252,6 +256,9 @@ class LinkManager:
         self.routes[frame.node] = transport.name
         self.last_radio_node[transport.name] = frame.node
         self.last_heard[frame.node] = time.monotonic()
+        for waiter in self._awaiting.pop(frame.node, []):
+            if not waiter.done():
+                waiter.set_result(None)
         restarts = self.stats._node(frame.node).restarts
         self.stats.on_frame(frame.node, frame.seq, len(line.strip()) + 1, transport.name, time.time())
         if self.stats._node(frame.node).restarts > restarts and self.on_restart:
@@ -299,6 +306,18 @@ class LinkManager:
         if remaining < self.RADIO_GUARD_S:
             await asyncio.sleep(remaining + 0.25)
 
+    async def wait_awake(self, node: str) -> None:
+        """Wait until a sleeping node listens: just after its next report.
+
+        Raises TimeoutError when it misses three reports.
+        """
+        heard = self.last_heard.get(node)
+        if heard is None or time.monotonic() - heard > self.SLEEPER_AWAKE_S:
+            waiter = asyncio.get_running_loop().create_future()
+            self._awaiting.setdefault(node, []).append(waiter)
+            await asyncio.wait_for(waiter, 3.5 * (self.interval_for(node) or 60))
+        await asyncio.sleep(self.SLEEPER_TURN_S)
+
     async def request(self, node: str, ftype: str, fields: dict) -> Frame:
         """Send a CMD/CFG and wait for its ACK, retrying the same seq.
 
@@ -320,7 +339,14 @@ class LinkManager:
         try:
             for attempt in range(1, self.RETRIES + 1):
                 radio = self.is_radio(node)
-                if radio:
+                if self.sleeps(node):
+                    try:
+                        await self.wait_awake(node)
+                    except TimeoutError:
+                        break
+                    if sends == 0:
+                        started = time.monotonic()  # its sleep is not part of the reply time
+                elif radio:
                     if attempt > 1:
                         await asyncio.sleep(random.uniform(*self.RADIO_RETRY_PAUSE_S))
                     await self._radio_slot(node)

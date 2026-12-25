@@ -316,3 +316,76 @@ def test_node_restart_is_reported_once():
 
     run(scenario())
     assert restarted == ["N01"]
+
+
+def sleeper(link, interval=1.0):
+    """A fake radio with a node that sleeps between its reports."""
+    fake = FakeTransport()
+    link.attach(fake)
+    link.radio.add("fake")
+    link.routes["N02"] = "fake"
+    link.interval_for = lambda node: interval
+    link.sleeps = lambda node: True
+    link.SLEEPER_TURN_S = 0.01
+    link.RADIO_ACK_TIMEOUT_S = 0.05
+    return fake
+
+
+def report(fake, seq=5):
+    fake.on_line(fake, protocol.encode(Frame("TEL", "N02", seq, {"SR": "600", "F": "0"})))
+
+
+def test_settings_for_a_sleeping_node_wait_for_its_report():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = sleeper(link)
+        fake.reply = lambda frame: Frame("ACK", "N02", 6, {"REF": str(frame.seq), "OK": "1"})
+        task = asyncio.ensure_future(link.request("N02", "CFG", {"INT": 10}))
+        await asyncio.sleep(0.15)
+        assert fake.sent == []  # it would not hear it
+        report(fake)
+        await asyncio.wait_for(task, 0.5)
+        return len(fake.sent)
+
+    assert run(scenario()) == 1
+
+
+def test_a_sleeping_node_is_asked_again_only_after_the_next_report():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        link.SLEEPER_AWAKE_S = 0.03
+        fake = sleeper(link)
+        task = asyncio.ensure_future(link.request("N02", "CFG", {"INT": 10}))
+        await asyncio.sleep(0.02)
+        report(fake)              # this first message to the node gets lost
+        await asyncio.sleep(0.3)
+        assert len(fake.sent) == 1 and not task.done()
+        fake.reply = lambda frame: Frame("ACK", "N02", 7, {"REF": str(frame.seq), "OK": "1"})
+        report(fake, 6)
+        await asyncio.wait_for(task, 0.5)
+        return fake.sent
+
+    sent = run(scenario())
+    assert len(sent) == 2 and sent[0] == sent[1]  # same number: the node applies it once
+
+
+def test_a_sleeping_node_that_never_reports_times_out():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = sleeper(link, interval=0.03)
+        with pytest.raises(TimeoutError):
+            await link.request("N02", "CFG", {"INT": 10})
+        return fake.sent
+
+    assert run(scenario()) == []
+
+
+def test_a_node_that_has_just_reported_is_reached_at_once():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = sleeper(link)
+        fake.reply = lambda frame: Frame("ACK", "N02", 6, {"REF": str(frame.seq), "OK": "1"})
+        report(fake)
+        await asyncio.wait_for(link.request("N02", "CFG", {"INT": 10}), 0.3)
+
+    run(scenario())

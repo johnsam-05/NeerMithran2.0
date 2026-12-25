@@ -185,3 +185,16 @@ static int e220Configure(S &port, uint8_t m0Pin, uint8_t m1Pin) {
   delay(300);
   return result;
 }
+
+// Deep sleep: the module neither sends nor hears, and uses about 5 uA. It must
+// have finished sending; the settings stay.
+static inline void e220Sleep(uint8_t m0Pin, uint8_t m1Pin) {
+  e220ModePin(m0Pin, true);
+  e220ModePin(m1Pin, true);
+}
+
+static inline void e220Wake(uint8_t m0Pin, uint8_t m1Pin) {
+  e220ModePin(m0Pin, false);
+  e220ModePin(m1Pin, false);
+  delay(300);
+}

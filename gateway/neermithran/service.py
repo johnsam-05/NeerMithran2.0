@@ -41,6 +41,7 @@ SIM_NAMES = {
 }
 SIM_NODE_ZONE = {"SIM-L1": "SIM", "SIM-L2": "SIM2", "SIM-L3": "SIM3", "SIM-W1": "SIM"}
 MIN_OFFLINE_S = 20
+SLEEP_FROM_S = 60          # soil nodes sleep between reports from this interval on (firmware config.h)
 ASK_HELLO_EVERY_S = 30     # a node whose HELLO was lost is asked again
 BATTERY_LOW_PCT = 20
 BATTERY_OK_PCT = 30        # the low-battery warning is re-armed above this
@@ -48,6 +49,11 @@ BATTERY_OK_PCT = 30        # the low-battery warning is re-armed above this
 
 def capabilities(node: dict) -> list[str]:
     return [c for c in (node["capabilities"] or "").split("+") if c]
+
+
+def sleeps(node: dict | None) -> bool:
+    """True for a node that is asleep, and hears nothing, between its reports."""
+    return bool(node) and "SLP" in capabilities(node) and (node["report_interval_s"] or 0) >= SLEEP_FROM_S
 
 
 class Hub:
@@ -98,6 +104,7 @@ class Gateway:
         self.auth = Auth(self.db)
         self.link = LinkManager(self.on_frame, self.on_link_down)
         self.link.interval_for = self._report_interval
+        self.link.sleeps = lambda node_id: sleeps(self.db.get_node(node_id))
         self.link.on_rssi = self._on_rssi
         self.link.on_restart = self._on_node_restart
         self.insights = Insights(self.db, self.location, lambda level, msg: self.event(level, "weather", msg))
@@ -241,6 +248,7 @@ class Gateway:
         return {
             **node,
             "capabilities": capabilities(node),
+            "sleeps": sleeps(node),
             "registered": bool(node["registered"]),
             "simulated": bool(node["simulated"]),
             "online": self.online.get(node["id"], False),
@@ -323,7 +331,8 @@ class Gateway:
         self.hub.publish("node_deleted", {"id": node_id})
 
     def calibrate_soil(self, node_id: str, point: str) -> dict | None:
-        raw = self.smooth.current(f"{node_id}:soil")
+        # A sleeping node's last three readings are many minutes apart: use the newest.
+        raw = None if sleeps(self.db.get_node(node_id)) else self.smooth.current(f"{node_id}:soil")
         if raw is None:
             latest = self.db.latest_reading(node_id)
             raw = latest.get("soil_raw") if latest else None
@@ -338,7 +347,17 @@ class Gateway:
         return self.node_view(node) if node else None
 
     async def ping(self, node_id: str) -> None:
+        if sleeps(self.db.get_node(node_id)):
+            asyncio.ensure_future(self._ping_when_awake(node_id))
+            return
         self.link.send(node_id, protocol.PING)
+
+    async def _ping_when_awake(self, node_id: str) -> None:
+        try:
+            await self.link.wait_awake(node_id)
+            self.link.send(node_id, protocol.PING)
+        except (TimeoutError, ConnectionError) as exc:
+            log.info("could not ping %s: %s", node_id, exc or "it did not wake up")
 
     async def _send_config(self, node_id: str, fields: dict) -> bool:
         try:
@@ -469,6 +488,10 @@ class Gateway:
         # Raw values are stored as received; percentages come from a short
         # running median so sensor noise doesn't reach the charts or the pump.
         soil_smooth = self.smooth.add(f"{frame.node}:soil", soil_raw)
+        if soil_raw is not None and sleeps(node):
+            # Three reports of a sleeping node span many minutes: the pump would
+            # react far too late. The node filters each reading itself.
+            soil_smooth = soil_raw
         distance_smooth = self.smooth.add(f"{frame.node}:distance", distance)
         pump = frame.get_int("P")
         pump2 = frame.get_int("P2")

@@ -11,7 +11,7 @@
 #ifndef NODE_BOARD
 #define NODE_BOARD 0
 #endif
-#define FW_VERSION "2.1.1"
+#define FW_VERSION "2.2.0"
 
 #if NODE_BOARD == 0
 #define NODE_ID "N01"             // unique per node: 1-8 chars from A-Z 0-9 -
@@ -82,6 +82,21 @@
 // keep sending at the same moment. The water node keeps exact time, because
 // the gateway plans its pump commands around the node's reports.
 #define REPORT_JITTER_MS (IS_SOIL_NODE ? 3000 : 0)
+
+// ---- Sleep (soil nodes on LoRa) ----------------------------------------------
+// With a report interval of SLEEP_FROM_S or more, a soil node sleeps between its
+// reports, radio included. With a shorter one it stays awake (demo, tests). So
+// the "Report every" setting on the dashboard switches sleep on and off.
+// A sleeping node hears nothing; it listens for a moment after each report, and
+// the gateway sends settings then. Keep SLEEP_FROM_S equal to the gateway's
+// SLEEP_FROM_S (service.py).
+#ifndef CAN_SLEEP
+#define CAN_SLEEP (IS_SOIL_NODE && LINK_LORA)
+#endif
+#define SLEEP_FROM_S 60
+#define LISTEN_MS 3000UL              // awake after each report
+#define AWAKE_AFTER_COMMAND_MS 15000UL  // long enough for all retries of a command
+#define AWAKE_AFTER_BOOT_MS 60000UL   // time to set up a node that was just switched on
 
 // ---- Defaults (can be changed from the dashboard via CFG) -------------------
 #define DEFAULT_DRY_CUTOFF_CM 0   // 0 = disabled until set from dashboard
