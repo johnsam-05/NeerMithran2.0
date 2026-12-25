@@ -441,3 +441,49 @@ def test_signal_lines_mark_the_link_as_radio():
         return link.is_radio("N02")
 
     assert run(scenario())
+
+
+def test_commands_to_different_nodes_share_one_radio():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = FakeTransport()
+        link.attach(fake)
+        link.radio.add("fake")
+        link.routes.update(N01="fake", W01="fake")
+        waiting = 0
+        most = 0
+
+        def reply(frame):
+            nonlocal waiting, most
+            waiting += 1
+            most = max(most, waiting)
+
+            def answer():
+                nonlocal waiting
+                waiting -= 1
+                fake.on_line(fake, protocol.encode(Frame("ACK", frame.node, 1, {"REF": str(frame.seq), "OK": "1"})))
+            asyncio.get_running_loop().call_later(0.05, answer)
+
+        fake.reply = reply
+        await asyncio.gather(link.request("N01", "CFG", {"INT": 10}), link.request("W01", "CFG", {"DRY": 90}),
+                             link.request("W01", "CMD", {"PUMP": 0}))
+        return most, len(fake.sent)
+
+    assert run(scenario()) == (1, 3)
+
+
+def test_a_sleeping_node_does_not_hold_up_the_others():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = sleeper(link, interval=5)
+        link.sleeps = lambda node: node == "N02"
+        link.routes["W01"] = "fake"
+        fake.reply = lambda frame: Frame("ACK", frame.node, 6, {"REF": str(frame.seq), "OK": "1"})
+        slow = asyncio.ensure_future(link.request("N02", "CFG", {"INT": 10}))
+        await asyncio.sleep(0.02)
+        await asyncio.wait_for(link.request("W01", "CMD", {"PUMP": 0}), 1)
+        assert not slow.done()
+        report(fake)
+        await asyncio.wait_for(slow, 1)
+
+    run(scenario())
