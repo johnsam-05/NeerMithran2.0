@@ -114,7 +114,8 @@ about ±1-2 m, no gaps in the track). Node N01 sent a report every 5 s and was
 carried out and back three times. Lost packets are counted from the sequence
 numbers and placed evenly between the packets heard on each side. The receiver
 was on a house terrace beside the laptop, in an area of scattered houses and
-trees; the node was carried the same way on every walk.
+trees; the node was carried the same way on every walk. Heights above the ground
+(user's estimate): receiver about 10 m, node 2.5 m.
 
 | Distance | Heard / sent | Delivery | Average signal |
 |---|---|---|---|
@@ -155,6 +156,75 @@ outline:
   the second walk, many at one spot about 125 m to the south-west.
 - Beyond 150 m only 9 of 58 packets arrived although no house on the photo was
   in the way, so houses do not explain that limit.
+
+## Two evening walks on open ground — 25 Dec 2026
+
+Same app, node and settings as the afternoon, at two other places. One walk
+out and back in a nearly straight line each time. Heights are the user's
+estimates above the ground. Surroundings are read from a satellite photo that
+may be old.
+
+| | Evening 1, 19:18–19:26 | Evening 2, 19:47–20:22 |
+|---|---|---|
+| Place | open flat plots with roads | open dry ground, scattered bushes |
+| Receiver height | 0.5 m | 2 m |
+| Node height | 2.5 m | 2.5 m |
+| Farthest point walked | 122 m | 406 m |
+| Farthest packet | 122 m (limit not reached) | **401 m** |
+| Heard / sent | 90 / 98 = 92 % | 335 / 417 = 80 % |
+
+Evening 2 by distance, both directions together:
+
+| Distance | Heard / sent | Delivery |
+|---|---|---|
+| 0–100 m | 86 / 86 | 100 % |
+| 100–150 m | 42 / 44 | 95 % |
+| 150–200 m | 42 / 47 | 89 % |
+| 200–250 m | 42 / 44 | 95 % |
+| 250–300 m | 38 / 50 | 76 % |
+| 300–350 m | 23 / 34 | 68 % |
+| 350–400 m | 61 / 81 | 75 % |
+| 400–406 m | 1 / 31 | 3 % |
+
+- 96 % (212 of 221) arrived within 250 m.
+- At 406 m nothing was heard for about 2 minutes while the node kept sending
+  (its sequence numbers ran on), so that was range and not a node fault.
+- Evening 1: the antenna was tightened during the stop at about 104 m.
+- Evening 2: seven packets in a row were lost at 244–255 m on the way out. The
+  antenna was moved there and packets returned; the way back had no such gap.
+  How it was moved is not recorded, so this is a hint and not proof.
+- An attempt between the two walks is not counted: the node was silent.
+
+### What the heights say
+
+- **Height does not explain the short afternoon range.** The receiver was
+  highest then (10 m) and the range was the shortest (159 m). Obstacles are the
+  likelier reason: houses, trees, perhaps the terrace itself.
+- Over flat ground, four times the receiver height should give about 12 dB more
+  signal, or about twice the range. By that rule the 0.5 m receiver would have
+  reached roughly 200 m. This is an estimate: that walk stopped at 122 m.
+- Height changes the straight-line distance by under 0.2 m beyond 100 m, so
+  the distances above need no correction.
+
+### The signal is far weaker than it should be
+
+Free-space signal for 22 dBm and simple 0 dBi antennas, against the readings
+(height difference included):
+
+| Horizontal distance | Expected | Evening 1 | Evening 2 |
+|---|---|---|---|
+| about 2–3 m | about -18 dBm | -52 to -73 dBm | -68 dBm (one packet) |
+| about 10 m | about -29 dBm | -81 to -94 dBm | -78 to -85 dBm |
+
+- That is roughly 35–65 dB missing even close to the receiver, with no building
+  in the way. Height, houses and distance cannot explain it.
+- Farther out the readings level off at about -106 dBm. That is probably the
+  noise level, so they say little about the real signal there.
+- Suspects, none tested yet: an antenna for another band, an antenna whose
+  centre contact does not reach the socket (RP-SMA on SMA), a loose connector,
+  a damaged radio output, or a reading that is not calibrated.
+- Next: check both antennas and connectors, then swap one part at a time at a
+  fixed 3 m and compare the readings.
 
 ## Commands over LoRa — 7 Dec 2026, 00:25
 
