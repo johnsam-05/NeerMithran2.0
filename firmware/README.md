@@ -89,6 +89,11 @@ during sleep, and a setting sent during sleep was taken after the next report
 (12 s later). Current use, long intervals, the soil-node boards (1 to 3) and a
 long run are not tested yet. A power bank may switch off while the node sleeps.
 
+2.2.1 (loaded on N01) also fixes the first message after power-on: the E220
+swallowed its first 9 bytes, so the gateway never got the `HELLO`. Now 4 of 4
+restarts delivered it. The soil probe was not connected in these tests, so
+their soil values mean nothing.
+
 ## Switching the node to LoRa
 
 1. Wire the E220 to the node and to the receiver Nano (see the wiring guide).

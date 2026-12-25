@@ -642,6 +642,12 @@ void setup() {
     pinMode(pump.pin, OUTPUT);
   }
 #endif
+#if HAS_SOIL
+  // The first readings after a reset were up to 25 % too high for about 1 s.
+  // Start that now, long before the first report. (Seen without a probe on the
+  // sensor board; to be checked again with one.)
+  analogRead(SOIL_PIN);
+#endif
   Serial.begin(LINK_BAUD);
 #if LINK_LORA
   loraSerial.begin(LINK_BAUD);
@@ -670,6 +676,11 @@ void setup() {
   awakeSinceMs = millis();
 #endif
   debug("NeerMithran node " NODE_ID " v" FW_VERSION " ready");
+#if LINK_LORA
+  // The E220 swallows the first 9 bytes it gets after its settings were read
+  // (measured), which broke every HELLO. Give it blank lines to swallow.
+  for (uint8_t i = 0; i < 12; i++) LINK.write('\n');
+#endif
   sendHello();
 }
 

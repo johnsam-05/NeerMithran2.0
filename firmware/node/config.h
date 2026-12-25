@@ -11,7 +11,7 @@
 #ifndef NODE_BOARD
 #define NODE_BOARD 0
 #endif
-#define FW_VERSION "2.2.0"
+#define FW_VERSION "2.2.1"
 
 #if NODE_BOARD == 0
 #define NODE_ID "N01"             // unique per node: 1-8 chars from A-Z 0-9 -
