@@ -195,6 +195,7 @@ class LinkManager:
         self._node_locks: dict[str, asyncio.Lock] = {}
         self.stats = LinkStats()
         self.last_radio_node: dict[str, str] = {}     # transport -> node of its last frame
+        self._uptime: dict[str, int] = {}             # node -> uptime in its last report (s)
         self.on_rssi: Callable[[str, int], None] | None = None
         self.on_restart: Callable[[str], None] | None = None  # node rebooted (its sequence started over)
 
@@ -235,6 +236,7 @@ class LinkManager:
         if not line.lstrip().startswith("$"):
             rssi = RSSI_LINE.match(line)
             if rssi:
+                self.radio.add(transport.name)        # also when its start message was missed
                 # The receiver's report of the signal strength of the packet
                 # it has just passed on.
                 node = self.last_radio_node.get(transport.name)
@@ -262,7 +264,8 @@ class LinkManager:
             if not waiter.done():
                 waiter.set_result(None)
         restarts = self.stats._node(frame.node).restarts
-        self.stats.on_frame(frame.node, frame.seq, len(line.strip()) + 1, transport.name, time.time())
+        self.stats.on_frame(frame.node, frame.seq, len(line.strip()) + 1, transport.name, time.time(),
+                            restarted=self._just_started(frame))
         if self.stats._node(frame.node).restarts > restarts and self.on_restart:
             self.on_restart(frame.node)
 
@@ -278,6 +281,18 @@ class LinkManager:
         result = self.on_frame(frame, transport)
         if asyncio.iscoroutine(result):
             asyncio.ensure_future(result)
+
+    def _just_started(self, frame: Frame) -> bool:
+        """True for the first frame heard after the node lost power or reset."""
+        if frame.type == protocol.HELLO and frame.seq == 0:
+            self._uptime.pop(frame.node, None)
+            return self.stats._node(frame.node).last_seq not in (None, 0)
+        uptime = frame.get_int("UP")
+        if frame.type != protocol.TEL or uptime is None:
+            return False
+        before = self._uptime.get(frame.node)
+        self._uptime[frame.node] = uptime
+        return before is not None and uptime < before - 5   # late frames are at most a moment older
 
     # ---- outbound -----------------------------------------------------------
     def _transport_for(self, node: str) -> Transport:

@@ -4,7 +4,8 @@
   number, counting up by one. A jump from 41 to 44 means 42 and 43 never
   arrived (unless they turn up late, which is then corrected). A large
   backwards jump means the node restarted (its counter starts again at 0),
-  which is counted separately, not as loss.
+  which is counted separately, not as loss. Soon after a start the counter is
+  still small, so a new HELLO 0 or a smaller uptime shows a restart as well.
 - **Command confirm time**: from sending a pump/settings command until the
   node's acknowledgement arrives, retries included.
 
@@ -61,7 +62,8 @@ class LinkStats:
     def _node(self, node_id: str) -> NodeLink:
         return self.nodes.setdefault(node_id, NodeLink(node_id))
 
-    def on_frame(self, node_id: str, seq: int, length: int, via: str, now: float) -> None:
+    def on_frame(self, node_id: str, seq: int, length: int, via: str, now: float, restarted: bool = False) -> None:
+        """``restarted``: the frame itself shows that the node has just started."""
         if self.since is None:
             self.since = now
         link = self._node(node_id)
@@ -70,7 +72,9 @@ class LinkStats:
         link.via = via
         link.last_heard = now
         gap_missed = 0
-        if link.last_seq is not None:
+        if restarted and link.last_seq is not None:
+            link.restarts += 1
+        elif link.last_seq is not None:
             gap = (seq - link.last_seq) % SEQ_MOD
             if gap == 0:
                 link.duplicates += 1

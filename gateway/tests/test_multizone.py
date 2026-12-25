@@ -326,3 +326,58 @@ def test_watering_still_uses_a_sleeping_nodes_last_report(farm):
     node = farm.db.get_node("N02")
     assert farm._fresh(node, {"ts": now - 290}, now)
     assert not farm._fresh(node, {"ts": now - 1100}, now)
+
+
+def test_failed_tank_sensor_stops_automatic_watering(farm):
+    async def scenario():
+        water(farm)
+        soil(farm, "N01", 5)
+        await farm.control_zone("Z1")
+        assert farm.zone_runtime("Z1").pump_on
+        for _ in range(3):                          # one lost echo is bridged, three are not
+            water(farm, p="1", distance="NA")
+        await farm.control_zone("Z1")
+        assert farm.fake.commands()[-1] == ("W01", {"PUMP": 0})
+        assert "tank sensor" in farm.zone_runtime("Z1").decision["reason"]
+        farm.db.update_node("W01", tank_height_cm=None)      # no tank set up: nothing to protect
+        await farm.control_zone("Z1")
+        assert farm.fake.commands()[-1] == ("W01", {"PUMP": 1, "DUR": 60})
+    asyncio.run(scenario())
+
+
+def test_pump_is_not_shown_on_when_its_node_is_gone(farm):
+    async def scenario():
+        water(farm, p="1", p2="1")
+        farm.on_link_down("serial:TEST", ["W01"])
+        assert not farm.zone_runtime("Z1").pump_on and not farm.zone_runtime("Z2").pump_on
+        water(farm, p="0", p2="1")                  # back again: its own report counts
+        assert farm.zone_runtime("Z2").pump_on and not farm.zone_runtime("Z1").pump_on
+    asyncio.run(scenario())
+
+
+def test_no_soil_warning_while_a_sleeping_node_has_not_reported_since_the_start(farm):
+    async def scenario():
+        farm.db.update_node("N01", capabilities="SOIL+BAT+SLP", report_interval_s=300)
+        water(farm)
+        await farm.control_zone("Z1")
+        assert not [e for e in farm.db.recent_events(50) if e["kind"] == "decision"]
+        farm.started_at -= 1100
+        await farm.control_zone("Z1")
+        assert len([e for e in farm.db.recent_events(50) if e["kind"] == "decision"]) == 1
+    asyncio.run(scenario())
+
+
+def test_a_restarted_node_whose_hello_was_lost_is_asked(farm):
+    async def scenario():
+        soil(farm, "N01", 50, BV="3.9")
+        assert farm.fake.pings == []
+        farm._on_node_restart("N01")                # perhaps it has another program now
+        soil(farm, "N01", 50, BV="3.9")
+        soil(farm, "N01", 50, BV="3.9")
+        assert farm.fake.pings == [("N01", "PING")]
+        farm._on_node_restart("N01")
+        farm._hello_asked.clear()
+        farm.on_frame(Frame("HELLO", "N01", 0, {"FW": "2", "CAP": "SOIL+BAT", "INT": "20"}), Line())
+        soil(farm, "N01", 50, BV="3.9")
+        assert len(farm.fake.pings) == 1
+    asyncio.run(scenario())

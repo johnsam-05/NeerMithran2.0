@@ -402,3 +402,42 @@ def test_no_message_is_sent_to_a_node_that_is_about_to_sleep():
         return fake.sent
 
     assert run(scenario()) == []
+
+
+def restarts_seen(frames):
+    restarted = []
+
+    async def scenario():
+        link = LinkManager(lambda frame, t: None)
+        link.on_restart = restarted.append
+        fake = FakeTransport()
+        link.attach(fake)
+        for ftype, seq, fields in frames:
+            fake.on_line(fake, protocol.encode(Frame(ftype, "N02", seq, fields)))
+
+    run(scenario())
+    return len(restarted)
+
+
+def test_a_restart_soon_after_the_start_is_noticed():
+    def tel(seq, up):
+        return ("TEL", seq, {"SR": "600", "UP": str(up)})
+
+    hello = ("HELLO", 0, {"FW": "1"})
+    assert restarts_seen([hello, tel(1, 2), tel(2, 62), tel(3, 122)]) == 0      # the first start
+    assert restarts_seen([hello, tel(1, 2), tel(2, 62), hello, tel(1, 2)]) == 1
+    assert restarts_seen([hello, tel(1, 2), tel(2, 62), tel(1, 2), tel(2, 62)]) == 1     # HELLO lost
+    assert restarts_seen([tel(9, 500), tel(11, 620), tel(10, 618)]) == 0        # a late frame
+
+
+def test_signal_lines_mark_the_link_as_radio():
+    async def scenario():
+        link = LinkManager(lambda frame, t: None)
+        fake = FakeTransport()
+        link.attach(fake)
+        report(fake)
+        assert not link.is_radio("N02")
+        fake.on_line(fake, "# RSSI -70")
+        return link.is_radio("N02")
+
+    assert run(scenario())

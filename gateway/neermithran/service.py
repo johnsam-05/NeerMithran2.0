@@ -114,6 +114,7 @@ class Gateway:
         self.online: dict[str, bool] = {}
         self.last_faults: dict[str, int] = {}
         self._hello_asked: dict[str, float] = {}
+        self._restarted: set[str] = set()     # started again, but its HELLO has not arrived
         self.smooth = MedianFilter()
         self.telegram = TelegramBot(self)
         self.rangetest = RangeTest(self)
@@ -429,12 +430,14 @@ class Gateway:
 
     def _on_node_restart(self, node_id: str) -> None:
         """The node's frame counter started over: it lost power or reset."""
+        self._restarted.add(node_id)
         node = self.db.get_node(node_id)
         name = node["name"] if node else node_id
         self.event("warning", "node",
                    f"Node {name} restarted (power dip or reset) — check its power supply and wiring", node_id)
 
     def _on_hello(self, frame: Frame) -> None:
+        self._restarted.discard(frame.node)
         self.db.update_node(
             frame.node,
             capabilities=frame.fields.get("CAP", ""),
@@ -449,15 +452,15 @@ class Gateway:
 
         Without it the gateway doesn't know what the node can do, or, after
         the board was flashed for another job, still believes the old answer
-        (and could command a pump that is gone). The report itself shows the
-        difference, so ask again. The node has just sent: it is listening now.
+        (and could command a pump that is gone). A restart or the report itself
+        shows it, so ask again. The node has just sent: it is listening now.
         """
         node_id = frame.node
         node = self.db.get_node(node_id)
         if node is None:
             return
         caps = capabilities(node)
-        known = bool(caps) and all((cap in caps) == (key in frame.fields)
+        known = bool(caps) and node_id not in self._restarted and all((cap in caps) == (key in frame.fields)
                                    for key, cap in (("P", "PUMP"), ("P2", "PUMP2"), ("BV", "BAT")))
         if known or now - self._hello_asked.get(node_id, 0) < ASK_HELLO_EVERY_S:
             return
@@ -766,12 +769,16 @@ class Gateway:
                 tank_pct = reading["tank_pct"]
 
         z_pump_known = pump_node is not None
+        tank_unknown = (
+            pump_node is not None and tank_pct is None and "TANK" in capabilities(pump_node)
+            and bool(pump_node["tank_height_cm"]) and self._fresh(pump_node, reading, now)
+        )
         soil = round(sum(soil_values) / len(soil_values), 1) if soil_values else None
         virtual_soil = self.demo.soil_for(zone_id)
         if virtual_soil is not None and soil is not None:
             soil = round(virtual_soil, 1)
         if self.demo.tank_override() is not None and pump_node is not None and not pump_node["simulated"]:
-            tank_pct = self.demo.tank_override()
+            tank_pct, tank_unknown = self.demo.tank_override(), False
         inputs = ZoneInputs(
             mode=zone["mode"],
             now=now,
@@ -787,6 +794,7 @@ class Gateway:
             cooldown_until=runtime.cooldown_until,
             has_nodes=bool(members),
             monitor_only=bool(zone["monitor_only"]),
+            tank_unknown=tank_unknown,
         )
         decision = decide(inputs)
         if decision.start_cooldown:
@@ -813,8 +821,8 @@ class Gateway:
         }
 
         # Right after a restart nodes have not reported yet; give them the
-        # offline timeout before warning that the pump node is missing.
-        starting = not z_pump_known and now - self.started_at < self._startup_grace([*members, *([pump_unit] if pump_unit else [])])
+        # offline timeout before warning that the pump node or the soil is missing.
+        starting = (not z_pump_known or soil is None) and now - self.started_at < self._startup_grace([*members, *([pump_unit] if pump_unit else [])])
         if not starting and decision.reason != runtime.last_reason:
             if decision.level != "info":
                 self.event(decision.level, "decision", f"{zone['name']}: {decision.reason}", zone_id=zone_id)
@@ -913,16 +921,20 @@ class Gateway:
             if node["simulated"] or not self.online.get(node["id"]):
                 continue
             self.online[node["id"]] = False
-            for zone_id, _ in self.zones_served_by(node["id"]):
-                # Nothing renews the pump's lease now, so the node stops it within 60 s.
-                runtime = self.zone_runtime(zone_id)
-                runtime.pump_on = False
-                runtime.lease_until = 0.0
-                runtime.run_started = None
+            self._forget_pumps(node["id"])
             level = "warning" if node["registered"] else "info"
             self.event(level, "node", f"Node {node['name']} went offline ({reason})", node["id"], node["zone_id"])
             self.publish_node(node["id"])
         self.publish_status()
+
+    def _forget_pumps(self, node_id: str) -> None:
+        """The node is unreachable: nothing renews its pumps' lease, so it stops
+        them within 60 s. Its next report shows their real state again."""
+        for zone_id, _ in self.zones_served_by(node_id):
+            runtime = self.zone_runtime(zone_id)
+            runtime.pump_on = False
+            runtime.lease_until = 0.0
+            runtime.run_started = None
 
     def on_link_down(self, link_name: str, node_ids: list[str]) -> None:
         """The USB/LoRa link was unplugged: its nodes are offline right away."""
@@ -930,6 +942,7 @@ class Gateway:
             if not self.online.get(node_id):
                 continue
             self.online[node_id] = False
+            self._forget_pumps(node_id)
             node = self.db.get_node(node_id)
             if node:
                 level = "warning" if node["registered"] else "info"
@@ -946,6 +959,7 @@ class Gateway:
                     continue
                 if now - node["last_seen"] > self._offline_after(node):
                     self.online[node["id"]] = False
+                    self._forget_pumps(node["id"])
                     level = "warning" if node["registered"] else "info"
                     self.event(level, "node", f"Node {node['name']} went offline", node["id"], node["zone_id"])
                     self.publish_node(node["id"])

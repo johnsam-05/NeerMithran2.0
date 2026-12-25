@@ -31,6 +31,7 @@ class ZoneInputs:
     cooldown_until: float = 0.0
     has_nodes: bool = True
     monitor_only: bool = False
+    tank_unknown: bool = False    # a tank is set up, but its sensor gives no level
 
 
 @dataclass
@@ -68,6 +69,10 @@ def decide(z: ZoneInputs) -> Decision:
             mins = max(1, round((z.manual_until - z.now) / 60))
             return Decision(True, f"Manual: pump on for about {mins} more min")
         return Decision(False, "Manual mode: pump off")
+
+    if z.tank_unknown:
+        # Nobody is watching in automatic mode, and the pump must not run dry.
+        return Decision(False, "No tank level — not irrigating; check the tank sensor", "warning")
 
     if z.cooldown_until > z.now:
         mins = max(1, round((z.cooldown_until - z.now) / 60))
