@@ -236,8 +236,8 @@ Free-space signal for 22 dBm and simple 0 dBi antennas, against the readings
 - It also warns that 5 V on the signal pins may burn the module, and the
   prototype still runs without the resistor dividers. Damage is possible, not
   shown. The dividers should be fitted before more tests of new modules.
-- The antenna sheet from the shop says 860–928 MHz, 2.2 dBi, SMA male. It does
-  not mention "825", so it is not confirmed that it describes our antennas.
+- The antenna sheet from the shop page (user) says 860–928 MHz, 2.2 dBi, SMA
+  male, so the antennas suit 866 MHz. It does not explain the "825" marking.
 - Next: check both antennas and connectors, then swap one part at a time at a
   fixed 3 m and compare the readings.
 
