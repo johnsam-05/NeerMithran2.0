@@ -389,3 +389,16 @@ def test_a_node_that_has_just_reported_is_reached_at_once():
         await asyncio.wait_for(link.request("N02", "CFG", {"INT": 10}), 0.3)
 
     run(scenario())
+
+
+def test_no_message_is_sent_to_a_node_that_is_about_to_sleep():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = sleeper(link)
+        link.last_heard["N02"] = asyncio.get_running_loop().time() - 1.0
+        task = asyncio.ensure_future(link.request("N02", "CFG", {"INT": 10}))
+        await asyncio.sleep(0.1)
+        task.cancel()
+        return fake.sent
+
+    assert run(scenario()) == []

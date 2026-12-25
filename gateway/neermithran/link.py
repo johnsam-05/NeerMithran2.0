@@ -166,7 +166,9 @@ class LinkManager:
     RADIO_ACK_TIMEOUT_S = 3.0    # LoRa: command + ACK airtime and node work
     RADIO_GUARD_S = 0.9          # don't start a send this close to a node's next report
     RADIO_RETRY_PAUSE_S = (0.2, 0.8)
-    SLEEPER_AWAKE_S = 1.5        # a sleeping node surely still listens this long after a report
+    # Send to a sleeping node only this soon after its report. It sleeps about 1.9 s
+    # after the report is heard here, and a message needs about 0.7 s to reach it.
+    SLEEPER_AWAKE_S = 0.5
     SLEEPER_TURN_S = 0.2         # give its radio time to change from sending to hearing
     RETRIES = 3
 

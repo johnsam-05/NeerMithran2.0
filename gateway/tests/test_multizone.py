@@ -317,3 +317,12 @@ def test_a_sleeping_nodes_soil_value_is_used_at_once(farm):
 def test_a_sleeping_node_is_not_called_offline_too_early(farm):
     farm.db.update_node("N02", capabilities="SOIL+BAT+SLP", report_interval_s=300)
     assert farm._offline_after(farm.db.get_node("N02")) == pytest.approx(1050)
+
+
+def test_watering_still_uses_a_sleeping_nodes_last_report(farm):
+    farm.db.update_node("N02", capabilities="SOIL+BAT+SLP", report_interval_s=300)
+    now = time.time()
+    farm.online["N02"] = True
+    node = farm.db.get_node("N02")
+    assert farm._fresh(node, {"ts": now - 290}, now)
+    assert not farm._fresh(node, {"ts": now - 1100}, now)

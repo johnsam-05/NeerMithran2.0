@@ -76,6 +76,10 @@ The report interval on the dashboard's node page chooses the mode:
 | under 60 s | Fast: always awake | Demo, setup, range tests |
 | 60 s or more | Sleep: chip and radio sleep between reports | Field, on battery |
 
+Use 60 s where a pump waters the zone: the pump follows the last report, so with
+300 s it can run up to 5 minutes too long. Longer intervals suit zones that are
+only measured.
+
 A new interval reaches a sleeping node just after its next report. The water
 node (board 4) and the demo node (board 0) never sleep.
 

@@ -110,7 +110,8 @@ gateway crashes or the radio link drops, the pump stops on its own.
   collide once do not keep colliding. The water node keeps exact time, because
   the gateway plans its commands around the node's reports.
 - A node with `SLP` sleeps between its reports when `INT` is 60 or more, radio
-  included. It listens for 3 s after each report, for 15 s after any frame for
+  included. It listens for 3 s from the start of each report (about 2 s
+  after the gateway has it), for 15 s after any frame for
   it, and for the first minute after power-on. The gateway holds `CFG` and
   `PING` for such a node until just after its next report.
 - Telemetry is fire-and-forget; a lost reading is replaced by the next one.
