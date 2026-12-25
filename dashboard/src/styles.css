@@ -759,6 +759,10 @@ select {
   font-size: 0.86rem;
   align-items: flex-start;
 }
+.events li > svg,
+.notice > svg {
+  flex-shrink: 0;   /* a long text must not squeeze the icon */
+}
 .events li:last-child {
   border-bottom: 0;
 }
