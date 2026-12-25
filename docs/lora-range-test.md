@@ -241,7 +241,7 @@ Free-space signal for 22 dBm and simple 0 dBi antennas, against the readings
 - Next: check both antennas and connectors, then swap one part at a time at a
   fixed 3 m and compare the readings.
 
-## Bench checks — 25 Dec 2026, 22:38–23:35
+## Bench checks — 25 Dec 2026, 22:38–23:40
 
 Both units indoors, about 3 m apart.
 
@@ -254,13 +254,14 @@ Both units indoors, about 3 m apart.
 | Commands to N01, before | the first 4 failed, 3 tries each |
 | Commands to N01, after Node A was handled and restarted | 8 of 8, all on the first try, median 1.4 s |
 | The same with receiver firmware 2.1.1 (no 5 V on the radio's RXD) | 8 of 8, all on the first try, median 1.4 s |
+| The same with 2.1.1 on both units | 12 of 12, all on the first try, median 1.4 s |
 
 - The jump while wiggling Node A's antenna suggests a loose contact there; it
   was not confirmed. The user chose not to look further into the range.
 - While commands failed, reports still arrived, and the receiver's radio did
   go into sending (it missed 5 of 5 reports during timed bursts, 0 of 4
-  without). So the fault was on Node A's receiving side. A loose TXD-D4 wire
-  would do this; the exact cause was not recorded.
+  without). So the fault was on Node A's receiving side. The user found a
+  loose wire there and pushed it back in; commands worked again after that.
 - Commands had last worked on 16 Dec, so **test a command, not only the
   reports, before every demo.**
 

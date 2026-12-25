@@ -110,7 +110,8 @@ it. From 2.1.1 the firmware never drives them high: it pulls a pin down or
 lets go of it, and the module's own pull-up makes the 3.3 V level (see
 `e220.h`). **Do not connect a new module without dividers to a Nano that runs
 older firmware or a `linktest` sketch.** Tested on
-the receiver on 25 Dec 2026 (8 of 8 commands sent); not yet on a node.
+the receiver and node N01 on 25 Dec 2026: the radio answers its settings check
+at boot and 12 of 12 commands were confirmed.
 
 The PCB has the dividers. There, set `E220_HAS_DIVIDERS` to `1` in both copies
 of `e220.h`: the pull-ups are too weak to work against a divider.
