@@ -67,6 +67,24 @@ In the dashboard, register W01 in zone 1 (its pump 1 then waters zone 1). In
 Settings, Zones: set zone 2 to "W01, pump 2" and zone 3 to "No watering, only
 measure".
 
+## Sleep mode (soil nodes, from 2.2.0)
+
+The report interval on the dashboard's node page chooses the mode:
+
+| Report every | Mode | Use |
+|---|---|---|
+| under 60 s | Fast: always awake | Demo, setup, range tests |
+| 60 s or more | Sleep: chip and radio sleep between reports | Field, on battery |
+
+A new interval reaches a sleeping node just after its next report. The water
+node (board 4) and the demo node (board 0) never sleep.
+
+Tested on 25 Dec 2026 on N01 with a test build (sleep from 20 s, awake for 5 s
+after boot): reports every 20.1-20.2 s while sleeping, no answer to a `PING`
+during sleep, and a setting sent during sleep was taken after the next report
+(12 s later). Current use, long intervals, the soil-node boards (1 to 3) and a
+long run are not tested yet. A power bank may switch off while the node sleeps.
+
 ## Switching the node to LoRa
 
 1. Wire the E220 to the node and to the receiver Nano (see the wiring guide).

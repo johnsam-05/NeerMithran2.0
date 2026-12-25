@@ -39,7 +39,7 @@ $TEL,N01,42,SR=612,T=31.4,H=58.0,D=7.2,P=0,F=0,UP=3600*3C
 | Key | Meaning |
 |---|---|
 | `FW` | Firmware version, e.g. `2.0.0` |
-| `CAP` | Capabilities joined by `+`: `SOIL`, `DHT`, `TANK`, `PUMP`, `PUMP2` (a second pump), `BAT` (battery) |
+| `CAP` | Capabilities joined by `+`: `SOIL`, `DHT`, `TANK`, `PUMP`, `PUMP2` (a second pump), `BAT` (battery), `SLP` (can sleep) |
 | `INT` | Report interval in seconds |
 | `DRY` | Tank-dry cut-off distance in cm stored on the node (`0` = disabled) |
 
@@ -109,6 +109,10 @@ gateway crashes or the radio link drops, the pump stops on its own.
 - Soil nodes add a random 0–3 s to every report interval, so two nodes that
   collide once do not keep colliding. The water node keeps exact time, because
   the gateway plans its commands around the node's reports.
+- A node with `SLP` sleeps between its reports when `INT` is 60 or more, radio
+  included. It listens for 3 s after each report, for 15 s after any frame for
+  it, and for the first minute after power-on. The gateway holds `CFG` and
+  `PING` for such a node until just after its next report.
 - Telemetry is fire-and-forget; a lost reading is replaced by the next one.
 - `CMD` and `CFG` must be acknowledged. The gateway waits 1.5 s for an `ACK`
   and retries up to 3 times before raising an alert on the dashboard.
