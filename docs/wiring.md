@@ -37,14 +37,21 @@ only), and the battery level on A6:
                        └──[100 nF]── GND
 ```
 
+While no battery is connected, run a wire from A6 to GND: an open pin would
+report an invented battery level.
+
 Never connect more than one cell's voltage (4.2 V) here: cells only in parallel.
 
 **Water node** (`NODE_BOARD` 4): ultrasonic sensor on D9 and D10, relay input 1
 (pump 1, zone 1) on **D8**, relay input 2 (pump 2, zone 2) on **D11**. The
 2-channel relay board switches on when its input is LOW. Put a 10 kΩ resistor
-from each input to 5V, so the pumps stay off while the Nano starts. Everything,
-pumps included, runs from one 5 V 2 A supply; the pump current goes through the
-relay contacts, never through the Nano.
+from each input to 5V, so the pumps stay off while the Nano starts (without the
+resistor a pump may twitch at power-on). The pumps get their own 5 V charger, so
+a starting pump cannot restart the Nano; the pump current goes through the relay
+contacts, never through the Nano.
+
+Step-by-step guides: [soil node 2](build-soil-node-2.md),
+[water node](build-water-node.md).
 
 ## Pump circuit
 

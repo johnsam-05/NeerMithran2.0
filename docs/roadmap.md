@@ -15,11 +15,11 @@
 - [x] Gateway stays on the laptop (no Raspberry Pi in the budget, Dec 22)
 - [x] Software for separate soil and water nodes and several zones (simulated)
 - [x] One pump per zone in place of a valve per zone: software (simulated)
-- [x] Zone that only measures, for the wireless test with soil node 3 (simulated)
 - [x] Battery level per node: firmware, dashboard and low-battery alert (simulated)
-- [ ] Build and test soil nodes 2 and 3 and the water node on real hardware
+- [ ] Build and test soil node 2 and the water node on real hardware ([guide 1](build-soil-node-2.md), [guide 2](build-water-node.md))
 - [ ] Two and more real radios at the same time
-- [ ] Battery + solar powered nodes with sleep
+- [x] Sleep between reports (tested on node N01)
+- [ ] Battery + solar powered nodes
 - [x] Link quality per node (delivery rate, confirm time) and LoRa capacity planner
 - [x] Signal strength (RSSI) per node on the dashboard
 
