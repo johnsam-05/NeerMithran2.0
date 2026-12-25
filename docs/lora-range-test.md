@@ -112,8 +112,9 @@ straight line from the receiver.
 First test with the phone app: a GPS distance for every packet (GPS accuracy
 about ±1-2 m, no gaps in the track). Node N01 sent a report every 5 s and was
 carried out and back three times. Lost packets are counted from the sequence
-numbers and placed evenly between the packets heard on each side. Receiver
-height and obstacles were not written down yet.
+numbers and placed evenly between the packets heard on each side. The receiver
+was on a house terrace beside the laptop, in an area of scattered houses and
+trees; the node was carried the same way on every walk.
 
 | Distance | Heard / sent | Delivery | Average signal |
 |---|---|---|---|
@@ -128,12 +129,29 @@ height and obstacles were not written down yet.
 - Farthest packet: 159 m, the farthest point walked. Total 255 of 394 (65 %).
 - The walks differ a lot. At 125–150 m the third walk out got 19 of 19
   packets; the second walk out got 7 of 23. At 75–100 m the middle part of the
-  second walk got only 12 of 32. The cause is not known.
+  second walk got only 12 of 32. The paths were different: see below.
 - At 150–159 m delivery was low on every walk, so about 150 m was the edge.
 - The sequence numbers never restarted: no gap came from a node power loss.
 - The signal reading stays at -101 to -103 dBm from about 75 m on while
   delivery changes, so it cannot be used to predict the edge. It may be
   showing the noise level at the receiver (not tested).
+
+**Houses in the way.** The packets were placed on a satellite photo, and a
+packet counts as blocked if the straight line to the receiver crosses a house
+outline:
+
+| Distance | Clear line | House in the way |
+|---|---|---|
+| 50–75 m | 41 / 46 = 89 % | 9 / 18 = 50 % |
+| 75–100 m | 38 / 52 = 73 % | 3 / 15 = 20 % |
+| 100–125 m | 38 / 48 = 79 % | 1 / 15 = 7 % |
+| 50–150 m together | 156 / 207 = 75 % | 13 / 48 = 27 % |
+
+- Most of the outlines were drawn by eye from the photo (about ±3 m), and the
+  photo is older than some houses, so "clear" can still hide a new house.
+  Trees were not counted.
+- Beyond 150 m only 9 of 58 packets arrived although no house on the photo was
+  in the way, so houses do not explain that limit.
 
 ## Commands over LoRa — 7 Dec 2026, 00:25
 
