@@ -113,7 +113,11 @@ gateway crashes or the radio link drops, the pump stops on its own.
   a day (random 0–3 s, until firmware 2.2.1) to none. The water node keeps exact
   time, because the gateway plans its commands around the node's reports.
 - The gateway sends one command at a time, also to different nodes: while the
-  receiver sends, it cannot hear an answer.
+  receiver sends, it cannot hear an answer. It also measures how often each node
+  really reports, and does not send just before any node's report is due (it
+  waits at most 4 s for such a quiet moment).
+- After a node has refused to start a pump (tank dry), the gateway waits 30 s
+  before the next try; after no answer at all, 10 s. Stopping a pump never waits.
 - A node with `SLP` sleeps between its reports when `INT` is 60 or more, radio
   included. It listens for 3 s from the start of each report (about 2 s
   after the gateway has it), for 15 s after any frame for
