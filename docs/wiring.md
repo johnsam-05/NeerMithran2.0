@@ -104,10 +104,16 @@ The E220's signal pins are 3.3 V. The recommended wiring puts a divider on
 each Nano → module line (RXD, M0, M1): Nano pin → 1 kΩ → module pin, and
 2 kΩ from the module pin to GND. TXD goes straight to D4.
 
-The prototype currently runs **without** the dividers (no resistors were at
-hand). It works, but it drives the module's pins above their rating, which
-can shorten its life; a module that suddenly stops answering is the sign.
-The PCB will have the dividers.
+The prototype runs **without** the dividers (no resistors at hand). Firmware
+up to 2.1.0 drove the module's pins with 5 V, which its manual says may burn
+it. From 2.1.1 the firmware never drives them high: it pulls a pin down or
+lets go of it, and the module's own pull-up makes the 3.3 V level (see
+`e220.h`). **Do not connect a new module without dividers to a Nano that runs
+older firmware or a `linktest` sketch.** This firmware compiles for every
+board; it is not tested on hardware yet.
+
+The PCB has the dividers. There, set `E220_HAS_DIVIDERS` to `1` in both copies
+of `e220.h`: the pull-ups are too weak to work against a divider.
 
 ### M0 / M1 must be firmly connected
 

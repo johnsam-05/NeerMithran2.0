@@ -16,7 +16,7 @@ DHT dht(DHT_PIN, DHT11);
 #if LINK_LORA
 #include <SoftwareSerial.h>
 #include "e220.h"
-SoftwareSerial loraSerial(LORA_RX_PIN, LORA_TX_PIN);
+E220Serial loraSerial(LORA_RX_PIN, LORA_TX_PIN);
 #define LINK loraSerial
 #else
 #define LINK Serial
@@ -509,6 +509,9 @@ void pollLink() {
 
 // ---- Arduino entry points -----------------------------------------------------
 void setup() {
+#if LINK_LORA
+  loraSerial.release();  // no 5 V on the radio's RXD (see e220.h)
+#endif
 #if HAS_PUMP
   // Pumps off before anything else. The level is set before the pin becomes an
   // output: the other way round, a relay that switches on LOW would click on.

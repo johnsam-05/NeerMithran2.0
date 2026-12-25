@@ -50,6 +50,9 @@ A Nano that was used before keeps its saved report interval; change it on the
 dashboard's node page. Boards 1 to 4 are compiled and simulated, not yet
 tested on hardware.
 
+Load the program **before** wiring a new E220 to the Nano, so the radio never
+sees 5 V from an old program (see the wiring guide, Signal levels).
+
 Setting up a new node:
 
 1. After the first flash of a new E220, unplug the node and plug it in again: the
