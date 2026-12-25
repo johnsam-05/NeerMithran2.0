@@ -220,9 +220,13 @@ Free-space signal for 22 dBm and simple 0 dBi antennas, against the readings
   in the way. Height, houses and distance cannot explain it.
 - Farther out the readings level off at about -106 dBm. That is probably the
   noise level, so they say little about the real signal there.
-- Suspects, none tested yet: an antenna for another band, an antenna whose
-  centre contact does not reach the socket (RP-SMA on SMA), a loose connector,
-  a damaged radio output, or a reading that is not calibrated.
+- Checked on photos the same night: both antennas have a centre pin and both
+  radios have a centre hole, so the connector types match (SMA, not RP-SMA).
+- Both antennas are marked "825". If that means 825 MHz, they are tuned a
+  little below our 866 MHz, which would cost some signal but not this much.
+- Still open, none tested yet: a bad contact or joint inside an antenna or
+  socket, a damaged radio, or a reading that is not calibrated. The strongest
+  reading in any test so far is -46 dBm, even with the units side by side.
 - Next: check both antennas and connectors, then swap one part at a time at a
   fixed 3 m and compare the readings.
 
