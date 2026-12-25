@@ -400,6 +400,7 @@ def test_a_refused_pump_command_is_reported_once(farm):
         farm.fake.reject = "DRY"
         for _ in range(4):
             await farm.control_all()
+            farm.zone_runtime("Z1").hold_until = 0
         assert len(farm.fake.commands()) == 4 and alerts() == 1
         farm.fake.reject = None
         await farm.control_all()             # it works again ...
@@ -408,5 +409,41 @@ def test_a_refused_pump_command_is_reported_once(farm):
         farm.fake.reject = "DRY"
         await farm.control_all()
         assert alerts() == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_refused_or_unanswered_start_is_not_repeated_at_once(farm):
+    """The repeated commands kept the radio busy, so the node's tank reports were lost."""
+    async def scenario():
+        water(farm)
+        soil(farm, "N01", 5)
+        soil(farm, "N02", 80)
+        runtime = farm.zone_runtime("Z1")
+        farm.fake.reject = "DRY"
+        for _ in range(5):
+            await farm.control_all()
+        assert len(farm.fake.commands()) == 1
+        assert 25 < runtime.hold_until - time.time() <= 30
+        await farm.manual_pump("Z1", True, 5)       # a person does not have to wait
+        assert len(farm.fake.commands()) == 2
+
+        async def no_answer(node, ftype, fields):
+            farm.fake.sent.append((node, ftype, dict(fields)))
+            raise TimeoutError("W01 did not acknowledge CMD")
+        farm.link.request = no_answer
+        runtime.hold_until = 0
+        for _ in range(5):
+            await farm.control_all()
+        assert len(farm.fake.commands()) == 3 and runtime.hold_until - time.time() <= 10
+
+        runtime.hold_until, runtime.pump_on, runtime.lease_until = 0, True, 0
+        for _ in range(2):
+            await farm.control_all()                # a running pump is renewed without a pause ...
+        assert len(farm.fake.commands()) == 5
+        farm.db.update_zone("Z1", mode="manual")
+        runtime.manual_until, runtime.hold_until = 0, time.time() + 30
+        await farm.control_all()                    # ... and stopping never waits
+        assert farm.fake.commands()[-1] == ("W01", {"PUMP": 0})
 
     asyncio.run(scenario())

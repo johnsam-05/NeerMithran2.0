@@ -226,8 +226,8 @@ async def run(rig: Rig) -> None:
     await rig.patch("/api/nodes/N02", report_interval_s=10)
     await asyncio.sleep(3)
     check("a setting for a sleeping node waits", n2.interval_s == 60 and n2.asleep)
-    s = await rig.until(lambda: n2.interval_s == 10, 75)
-    check("it arrives just after the node's next report", s, f"{s} s")
+    s = await rig.until(lambda: n2.interval_s == 10, 140)      # two reports: the first can meet another node's
+    check("it arrives just after the node's next report that is heard", s, f"{s} s")
     check("the sleeping node was never called offline", await rig.events("went offline") == offline_before
           and (await rig.node("N02"))["online"])
 
@@ -245,7 +245,7 @@ async def run(rig: Rig) -> None:
     air.loss = 0.3
     n2.soil_pct = 5
     s = await rig.until(lambda: w.pump[1], 90)
-    check("watering starts although 30 % of all messages get lost", s, f"{s} s")
+    check("watering starts although 3 of 10 messages get lost", s, f"{s} s")
     n2.soil_pct = 95
     s = await rig.until(lambda: not w.pump[1], 90)
     check("and stops again", s, f"{s} s")

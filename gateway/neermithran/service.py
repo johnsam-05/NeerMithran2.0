@@ -43,6 +43,8 @@ SIM_NODE_ZONE = {"SIM-L1": "SIM", "SIM-L2": "SIM2", "SIM-L3": "SIM3", "SIM-W1": 
 MIN_OFFLINE_S = 20
 SLEEP_FROM_S = 60          # soil nodes sleep between reports from this interval on (firmware config.h)
 ASK_HELLO_EVERY_S = 30     # a node whose HELLO was lost is asked again
+RETRY_REFUSED_S = 30       # the node refused to start a pump (tank dry): its state changes slowly
+RETRY_UNANSWERED_S = 10    # no answer: leave the radio free for the nodes' reports before trying again
 BATTERY_LOW_PCT = 20
 BATTERY_OK_PCT = 30        # the low-battery warning is re-armed above this
 
@@ -90,6 +92,7 @@ class ZoneRuntime:
     run_started: float | None = None
     cooldown_until: float = 0.0
     manual_until: float = 0.0
+    hold_until: float = 0.0        # don't try to start the pump before this moment
     busy: bool = False
     last_reason: str = ""
     last_error: str | None = None
@@ -710,6 +713,7 @@ class Gateway:
         runtime = self.zone_runtime(zone_id)
         self.db.update_zone(zone_id, mode="manual")
         runtime.manual_until = time.time() + minutes * 60 if on else 0.0
+        runtime.hold_until = 0.0        # somebody is waiting for it: try at once
         self.event(
             "info",
             "pump",
@@ -836,7 +840,7 @@ class Gateway:
         self.hub.publish("zone", self.zone_view(zone))
 
     async def _actuate(self, zone: dict, runtime: ZoneRuntime, node_id: str, channel: int, want_on: bool, reason: str, now: float) -> None:
-        if want_on and not needs_lease_renewal(runtime.pump_on, runtime.lease_until, now):
+        if want_on and (now < runtime.hold_until or not needs_lease_renewal(runtime.pump_on, runtime.lease_until, now)):
             return
         if not want_on and not runtime.pump_on:
             return
@@ -848,14 +852,17 @@ class Gateway:
             await self.link.request(node_id, protocol.CMD, fields)
         except CommandRejected as exc:
             error = f"Pump node refused: {exc.reason}"
-            if error != runtime.last_error:     # it is tried again every few seconds: one alert is enough
+            if error != runtime.last_error:     # it is tried again and again: one alert is enough
                 self.event("critical" if exc.reason == "DRY" else "warning", "pump", f"{zone['name']}: {error}", node_id, zone["id"])
             runtime.last_error = error
+            runtime.hold_until = time.time() + RETRY_REFUSED_S
             return
         except (TimeoutError, ConnectionError) as exc:
             if str(exc) != runtime.last_error:
                 self.event("critical", "pump", f"{zone['name']}: pump command failed — {exc}", node_id, zone["id"])
             runtime.last_error = str(exc)
+            if want_on and not was_on:
+                runtime.hold_until = time.time() + RETRY_UNANSWERED_S
             return
         finally:
             runtime.busy = False

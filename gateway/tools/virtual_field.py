@@ -34,12 +34,28 @@ class Air:
         self.on_air: list[dict] = []
         self.listeners: dict[str, object] = {}
         self.collisions = 0
-        self.loss = 0.0            # extra random loss, 0..1
+        self.loss = 0.0            # share of every sender's messages that gets lost, 0..1
+        self._fate: dict[str, list[bool]] = {}
         self.sent = 0
         self.trace: list[str] = []     # what happened to every message
 
     def _note(self, sender: str, line: str, result: str) -> None:
         self.trace.append(f"{time.strftime('%H:%M:%S')} {sender:8} {line.strip()[:34]:34} {result}")
+
+    def _lost(self, sender: str) -> bool:
+        """Of every 10 messages of a sender exactly ``loss`` * 10 get lost, in random order.
+
+        With a free throw for each message a test sometimes lost six reports in a
+        row and then failed, although the gateway did the right thing.
+        """
+        if not self.loss:
+            self._fate.clear()
+            return False
+        fate = self._fate.setdefault(sender, [])
+        if not fate:
+            fate.extend(i < round(self.loss * 10) for i in range(10))
+            random.shuffle(fate)
+        return fate.pop()
 
     async def send(self, sender: str, line: str) -> None:
         me = {"from": sender, "ok": True}
@@ -56,7 +72,7 @@ class Air:
             await asyncio.sleep(0.2 + 0.004 * len(line))
         finally:
             self.on_air.remove(me)      # also when the sender loses power halfway
-        if not me["ok"] or random.random() < self.loss:
+        if self._lost(sender) or not me["ok"]:
             self._note(sender, line, "lost by chance" if me["ok"] else "collision")
             return
         heard = [name for name in ready if self.listeners[name].can_hear()]
