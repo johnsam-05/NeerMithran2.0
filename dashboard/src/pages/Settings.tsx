@@ -178,21 +178,23 @@ function LinkSettings() {
       </form>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {status && status.transports.length > 0 && (
-        <table className="table">
-          <tbody>
-            {status.transports.map((t) => (
-              <tr key={t.name}>
-                <td>
-                  <span className={`dot ${t.connected ? "good" : "critical"}`} style={{ display: "inline-block", marginRight: 8 }} />
-                  {t.kind === "serial" ? `USB ${t.port}` : "Simulator"}
-                </td>
-                <td className="small muted">
-                  {t.connected ? "connected" : t.last_error ?? "waiting for device…"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table className="table">
+            <tbody>
+              {status.transports.map((t) => (
+                <tr key={t.name}>
+                  <td>
+                    <span className={`dot ${t.connected ? "good" : "critical"}`} style={{ display: "inline-block", marginRight: 8 }} />
+                    {t.kind === "serial" ? `USB ${t.port}` : "Simulator"}
+                  </td>
+                  <td className="small muted">
+                    {t.connected ? "connected" : t.last_error ?? "waiting for device…"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
@@ -348,7 +350,7 @@ export function Settings() {
   const { isAdmin } = useAuth();
   if (!isAdmin) {
     return (
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", alignItems: "start" }}>
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", alignItems: "start" }}>
         <div className="stack">
           <MyAccount />
           <MyTelegramCard />
@@ -358,7 +360,7 @@ export function Settings() {
     );
   }
   return (
-    <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", alignItems: "start" }}>
+    <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", alignItems: "start" }}>
       <div className="stack">
         <LocationSettings />
         <LinkSettings />

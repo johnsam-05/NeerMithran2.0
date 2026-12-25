@@ -33,6 +33,8 @@ const TEXT = {
     autoOn: "Turn automatic watering ON",
     tankLow: "Tank is low. Please fill the tank.",
     tankLowDetail: "The pump is stopped so it does not run dry.",
+    tankUnknown: "The tank level is unknown.",
+    tankUnknownDetail: "No automatic watering now. Please check the tank sensor.",
     noData: "No news from the field unit.",
     noDataDetail: "Check that the field unit has power. If it still does not work, call the admin.",
     noPump: "Pump unit is not connected.",
@@ -74,6 +76,8 @@ const TEXT = {
     autoOn: "தானியங்கியை மீண்டும் இயக்கு",
     tankLow: "தொட்டியில் தண்ணீர் குறைவு. தொட்டியை நிரப்புங்கள்.",
     tankLowDetail: "மோட்டார் காய்ந்து ஓடாமல் இருக்க நிறுத்தப்பட்டுள்ளது.",
+    tankUnknown: "தொட்டியின் அளவு தெரியவில்லை.",
+    tankUnknownDetail: "தானாக தண்ணீர் பாயாது. தொட்டி சென்சாரைப் பாருங்கள்.",
     noData: "வயல் கருவியிலிருந்து தகவல் வரவில்லை.",
     noDataDetail: "வயல் கருவிக்கு மின்சாரம் உள்ளதா என பாருங்கள். சரியாகவில்லை என்றால் நிர்வாகியை அழையுங்கள்.",
     noPump: "மோட்டார் கருவி இணைக்கப்படவில்லை.",
@@ -165,6 +169,8 @@ function ZonePanel({ zone, t }: { zone: Zone; t: T }) {
         </button>
       </Big>
     );
+  } else if (tank === null && pumpNode.capabilities.includes("TANK") && pumpNode.tank_height_cm) {
+    status = <Big tone="warning" icon={<TriangleAlert size={40} />} title={t.tankUnknown} detail={t.tankUnknownDetail} />;
   } else if (threshold && soil < threshold.value) {
     status = <Big tone="warning" icon={<Sun size={40} />} title={t.drySoon} />;
   } else {
