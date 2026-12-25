@@ -150,6 +150,9 @@ outline:
 - Most of the outlines were drawn by eye from the photo (about ±3 m), and the
   photo is older than some houses, so "clear" can still hide a new house.
   Trees were not counted.
+- Houses explain part of the gaps, not most: of the 86 packets lost at
+  50–150 m, 35 had a house in the way and 51 did not. Most of those 51 were on
+  the second walk, many at one spot about 125 m to the south-west.
 - Beyond 150 m only 9 of 58 packets arrived although no house on the photo was
   in the way, so houses do not explain that limit.
 
