@@ -227,6 +227,17 @@ Free-space signal for 22 dBm and simple 0 dBi antennas, against the readings
 - Still open, none tested yet: a bad contact or joint inside an antenna or
   socket, a damaged radio, or a reading that is not calibrated. The strongest
   reading in any test so far is -46 dBm, even with the units side by side.
+- The E220-900T22D manual points the same way. It gives 5 km in clear open
+  ground at 2.4 kbps with 5 dBi antennas 2.5 m high. Scaled to 2.2 dBi
+  antennas and a 2 m receiver over flat ground, that is about 3.2 km. We got
+  401 m, which is about 36 dB short.
+- The manual confirms our settings and the reading: channel 16 = 866.125 MHz,
+  2.4 kbps, 22 dBm, 5 V supply, signal = -(256 - byte) dBm.
+- It also warns that 5 V on the signal pins may burn the module, and the
+  prototype still runs without the resistor dividers. Damage is possible, not
+  shown. The dividers should be fitted before more tests of new modules.
+- The antenna sheet from the shop says 860–928 MHz, 2.2 dBi, SMA male. It does
+  not mention "825", so it is not confirmed that it describes our antennas.
 - Next: check both antennas and connectors, then swap one part at a time at a
   fixed 3 m and compare the readings.
 
