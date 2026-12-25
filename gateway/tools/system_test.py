@@ -96,6 +96,17 @@ class Rig:
         return sum(text in e["message"] for e in (await self.get("/api/overview"))["events"])
 
 
+async def watch_for_stalls() -> None:
+    """The nodes live in this program: if the computer holds it up, they all fall silent."""
+    last = time.monotonic()
+    while True:
+        await asyncio.sleep(0.2)
+        now = time.monotonic()
+        if now - last > 1.5:
+            print(f"{now - t0:6.0f} s  NOTE  this test program stood still for {now - last:.1f} s", flush=True)
+        last = now
+
+
 async def run(rig: Rig) -> None:
     air, receiver, nodes = standard_field()
     n1, n2, w = nodes["N01"], nodes["N02"], nodes["W01"]
@@ -179,7 +190,11 @@ async def run(rig: Rig) -> None:
     w.power_on()
     s = await rig.until(lambda: w.pump[0], 60)
     check("water node restarts: pump off, then watering goes on", s, f"{s} s")
-    check("its restart is reported", await rig.events("W01 restarted") == 1)
+    async def told():
+        return await rig.events("W01 restarted") > 0
+    s = await rig.until(told, 40)
+    await asyncio.sleep(20)      # its next report must not show the same restart again
+    check("its restart is reported once", s and await rig.events("W01 restarted") == 1, f"{s} s")
 
     # ---- lost node ---------------------------------------------------------------------
     n1.power_off()
@@ -239,6 +254,8 @@ async def run(rig: Rig) -> None:
     for n in net["nodes"]:
         print(f"  {n['node_id']}: {n['received']} received, {n['missed']} missed; commands {n['commands']}, "
               f"confirmed {n['confirmed']}, failed {n['failed']}, median {n['confirm_ms_median']} ms")
+    if "--log" in sys.argv:
+        print("\n".join(["", *air.trace, ""]))
     for node in nodes.values():
         node.power_off()
 
@@ -246,11 +263,13 @@ async def run(rig: Rig) -> None:
 async def main() -> int:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data_dir:
         rig = Rig(data_dir)
+        stalls = asyncio.ensure_future(watch_for_stalls())
         try:
             await run(rig)
         except Exception as exc:  # noqa: BLE001 - show what broke, then clean up
             check("the test ran to its end", False, repr(exc))
         finally:
+            stalls.cancel()
             if rig.proc and rig.proc.poll() is None:
                 rig.kill_gateway()
             log = (Path(data_dir) / "gateway.txt").read_text(errors="replace")

@@ -272,8 +272,11 @@ class LinkManager:
         restarts = self.stats._node(frame.node).restarts
         self.stats.on_frame(frame.node, frame.seq, len(line.strip()) + 1, transport.name, time.time(),
                             restarted=self._just_started(frame))
-        if self.stats._node(frame.node).restarts > restarts and self.on_restart:
-            self.on_restart(frame.node)
+        if self.stats._node(frame.node).restarts > restarts:
+            if frame.type != protocol.TEL:
+                self._uptime.pop(frame.node, None)     # or the next report shows the same restart again
+            if self.on_restart:
+                self.on_restart(frame.node)
 
         if frame.type == protocol.ACK:
             ref = frame.get_int("REF")

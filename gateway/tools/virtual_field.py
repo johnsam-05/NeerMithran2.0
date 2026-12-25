@@ -36,6 +36,10 @@ class Air:
         self.collisions = 0
         self.loss = 0.0            # extra random loss, 0..1
         self.sent = 0
+        self.trace: list[str] = []     # what happened to every message
+
+    def _note(self, sender: str, line: str, result: str) -> None:
+        self.trace.append(f"{time.strftime('%H:%M:%S')} {sender:8} {line.strip()[:34]:34} {result}")
 
     async def send(self, sender: str, line: str) -> None:
         me = {"from": sender, "ok": True}
@@ -53,11 +57,12 @@ class Air:
         finally:
             self.on_air.remove(me)      # also when the sender loses power halfway
         if not me["ok"] or random.random() < self.loss:
+            self._note(sender, line, "lost by chance" if me["ok"] else "collision")
             return
-        for name in ready:
-            listener = self.listeners[name]
-            if listener.can_hear():
-                listener.hear(line)
+        heard = [name for name in ready if self.listeners[name].can_hear()]
+        self._note(sender, line, "heard by " + ", ".join(heard))
+        for name in heard:
+            self.listeners[name].hear(line)
 
 
 class VirtualNode:
@@ -66,6 +71,7 @@ class VirtualNode:
     def __init__(self, air: Air, node_id: str, caps: str, interval_s: int) -> None:
         self.air, self.id, self.caps = air, node_id, caps.split("+")
         self.interval_s, self.dry_cm = interval_s, 0         # kept without power (EEPROM)
+        self.extra_s = {"N01": 1.9, "N02": 3.0, "N03": 4.1}.get(node_id, 0.0)      # as in config.h
         self.soil_pct, self.battery_v, self.distance_cm = 50.0, 3.9, 20.0
         self.pump = [False, False]
         self.pump_log: list[tuple[float, int, bool]] = []
@@ -134,8 +140,7 @@ class VirtualNode:
 
     # ---- behaviour ---------------------------------------------------------------
     async def _main(self) -> None:
-        extra = {"N01": 1.9, "N02": 3.0, "N03": 4.1}.get(self.id, 0.0)      # as in config.h
-        soil = "SOIL" in self.caps
+        extra, soil = self.extra_s, self.extra_s > 0
         await asyncio.sleep(0.5 + extra + (random.uniform(0, 0.2) if soil else 0))
         self.hello()
         while True:

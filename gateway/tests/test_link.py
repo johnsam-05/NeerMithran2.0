@@ -428,6 +428,8 @@ def test_a_restart_soon_after_the_start_is_noticed():
     assert restarts_seen([hello, tel(1, 2), tel(2, 62), hello, tel(1, 2)]) == 1
     assert restarts_seen([hello, tel(1, 2), tel(2, 62), tel(1, 2), tel(2, 62)]) == 1     # HELLO lost
     assert restarts_seen([tel(9, 500), tel(11, 620), tel(10, 618)]) == 0        # a late frame
+    ack = ("ACK", 2, {"REF": "7", "OK": "1"})
+    assert restarts_seen([tel(40, 500), ack, tel(3, 6), tel(4, 66)]) == 1       # an answer is heard first
 
 
 def test_signal_lines_mark_the_link_as_radio():
