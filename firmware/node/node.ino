@@ -669,7 +669,7 @@ void setup() {
   uint16_t seed = 0;
   for (const char *p = NODE_ID; *p; p++) seed = seed * 31 + *p;
   randomSeed(seed);
-  delay(random(REPORT_JITTER_MS));
+  delay(REPORT_EXTRA_MS + random(REPORT_RANDOM_MS));
 #endif
 #if CAN_SLEEP
   calibrateWdt();
@@ -700,7 +700,7 @@ void loop() {
     lastReportMs = now == 0 ? 1 : now;
     reportWaitMs = settings.intervalS * 1000UL;
 #if IS_SOIL_NODE
-    reportWaitMs += random(REPORT_JITTER_MS);
+    reportWaitMs += REPORT_EXTRA_MS + random(REPORT_RANDOM_MS);
 #endif
     sendTelemetry();
 #if CAN_SLEEP

@@ -106,9 +106,14 @@ gateway crashes or the radio link drops, the pump stops on its own.
 
 - `HELLO` can be lost too. When a node reports without the gateway knowing its
   capabilities, the gateway sends it a `PING` (at most every 30 s).
-- Soil nodes add a random 0–3 s to every report interval, so two nodes that
-  collide once do not keep colliding. The water node keeps exact time, because
-  the gateway plans its commands around the node's reports.
+- Each soil node adds its own extra time to every report interval (node 1:
+  1.9 s, node 2: 3.0 s, node 3: 4.1 s, plus 0–0.2 s at random), so two nodes that
+  collide once do not collide again the next time. Calculated for 2 soil nodes at
+  20 s and a water node at 15 s: 3 reports lost in a row went from about 10 times
+  a day (random 0–3 s, until firmware 2.2.1) to none. The water node keeps exact
+  time, because the gateway plans its commands around the node's reports.
+- The gateway sends one command at a time, also to different nodes: while the
+  receiver sends, it cannot hear an answer.
 - A node with `SLP` sleeps between its reports when `INT` is 60 or more, radio
   included. It listens for 3 s from the start of each report (about 2 s
   after the gateway has it), for 15 s after any frame for
@@ -116,7 +121,7 @@ gateway crashes or the radio link drops, the pump stops on its own.
   `PING` for such a node until just after its next report.
 - Telemetry is fire-and-forget; a lost reading is replaced by the next one.
 - `CMD` and `CFG` must be acknowledged. The gateway waits 1.5 s for an `ACK`
-  and retries up to 3 times before raising an alert on the dashboard.
+  over a cable (3 s over LoRa) and retries up to 3 times before raising an alert on the dashboard.
 - A node treats a repeated `SEQ` from the gateway as a retry: it acknowledges
   again but does not apply the command twice.
 

@@ -297,9 +297,9 @@ class Gateway:
 
     def _offline_after(self, node: dict) -> float:
         interval = node.get("report_interval_s") or 5
-        # Three missed reports; the half extra covers the random delay soil
-        # nodes add so that two of them don't keep sending at the same time.
-        return max(MIN_OFFLINE_S, interval * 3.5)
+        # Three missed reports and a bit. Soil nodes add up to about 3 s of their
+        # own to every interval, so that two of them never keep colliding.
+        return max(MIN_OFFLINE_S, (interval + 3) * 3.5)
 
     def update_node(self, node_id: str, changes: dict) -> dict | None:
         node = self.db.get_node(node_id)
@@ -847,12 +847,15 @@ class Gateway:
         try:
             await self.link.request(node_id, protocol.CMD, fields)
         except CommandRejected as exc:
-            runtime.last_error = f"Pump node refused: {exc.reason}"
-            self.event("critical" if exc.reason == "DRY" else "warning", "pump", f"{zone['name']}: {runtime.last_error}", node_id, zone["id"])
+            error = f"Pump node refused: {exc.reason}"
+            if error != runtime.last_error:     # it is tried again every few seconds: one alert is enough
+                self.event("critical" if exc.reason == "DRY" else "warning", "pump", f"{zone['name']}: {error}", node_id, zone["id"])
+            runtime.last_error = error
             return
         except (TimeoutError, ConnectionError) as exc:
+            if str(exc) != runtime.last_error:
+                self.event("critical", "pump", f"{zone['name']}: pump command failed — {exc}", node_id, zone["id"])
             runtime.last_error = str(exc)
-            self.event("critical", "pump", f"{zone['name']}: pump command failed — {exc}", node_id, zone["id"])
             return
         finally:
             runtime.busy = False

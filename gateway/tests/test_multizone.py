@@ -315,8 +315,14 @@ def test_a_sleeping_nodes_soil_value_is_used_at_once(farm):
 
 
 def test_a_sleeping_node_is_not_called_offline_too_early(farm):
-    farm.db.update_node("N02", capabilities="SOIL+BAT+SLP", report_interval_s=300)
-    assert farm._offline_after(farm.db.get_node("N02")) == pytest.approx(1050)
+    farm.db.update_node("N01", report_interval_s=300)
+    limit = farm._offline_after(farm.db.get_node("N01"))
+    assert 3 * (300 + 3.2) < limit < 4 * 300         # three late reports are still fine
+
+
+def test_two_lost_reports_do_not_make_a_fast_soil_node_offline(farm):
+    farm.db.update_node("N02", report_interval_s=5)
+    assert farm._offline_after(farm.db.get_node("N02")) > 3 * (5 + 3.2)   # it adds up to 3.2 s
 
 
 def test_watering_still_uses_a_sleeping_nodes_last_report(farm):
@@ -380,4 +386,27 @@ def test_a_restarted_node_whose_hello_was_lost_is_asked(farm):
         farm.on_frame(Frame("HELLO", "N01", 0, {"FW": "2", "CAP": "SOIL+BAT", "INT": "20"}), Line())
         soil(farm, "N01", 50, BV="3.9")
         assert len(farm.fake.pings) == 1
+    asyncio.run(scenario())
+
+
+def test_a_refused_pump_command_is_reported_once(farm):
+    def alerts():
+        return sum("refused" in e["message"] for e in farm.db.recent_events(50))
+
+    async def scenario():
+        water(farm)
+        soil(farm, "N01", 5)
+        soil(farm, "N02", 80)
+        farm.fake.reject = "DRY"
+        for _ in range(4):
+            await farm.control_all()
+        assert len(farm.fake.commands()) == 4 and alerts() == 1
+        farm.fake.reject = None
+        await farm.control_all()             # it works again ...
+        water(farm, p="0")                   # ... and later the tank runs empty once more
+        farm.zone_runtime("Z1").lease_until = 0
+        farm.fake.reject = "DRY"
+        await farm.control_all()
+        assert alerts() == 2
+
     asyncio.run(scenario())

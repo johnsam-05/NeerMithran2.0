@@ -11,7 +11,7 @@
 #ifndef NODE_BOARD
 #define NODE_BOARD 0
 #endif
-#define FW_VERSION "2.2.1"
+#define FW_VERSION "2.2.2"
 
 #if NODE_BOARD == 0
 #define NODE_ID "N01"             // unique per node: 1-8 chars from A-Z 0-9 -
@@ -78,10 +78,15 @@
 #endif
 
 // ---- Sharing the radio channel ----------------------------------------------
-// Soil nodes wait a random extra time before each report, so two nodes never
-// keep sending at the same moment. The water node keeps exact time, because
-// the gateway plans its pump commands around the node's reports.
-#define REPORT_JITTER_MS (IS_SOIL_NODE ? 3000 : 0)
+// Two nodes that send at the same moment lose both messages. Each soil node
+// therefore adds its own extra time to every report interval: after a collision
+// the next reports are at least 0.9 s apart, about twice as long as a message.
+// (Until 2.2.1 it was a random 0-3 s: one collision in four was followed by
+// another one.) The water node keeps exact time, because the gateway plans its
+// pump commands around the node's reports. The values also avoid falling into
+// step with a water node that reports every 15 s.
+#define REPORT_EXTRA_MS (NODE_BOARD == 1 ? 1900 : NODE_BOARD == 2 ? 3000 : NODE_BOARD == 3 ? 4100 : 0)
+#define REPORT_RANDOM_MS 200
 
 // ---- Sleep (soil nodes on LoRa) ----------------------------------------------
 // With a report interval of SLEEP_FROM_S or more, a soil node sleeps between its
