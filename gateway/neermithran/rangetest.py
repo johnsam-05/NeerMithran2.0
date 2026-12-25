@@ -48,7 +48,8 @@ MATCH_S = 10                 # a packet takes the phone's position from a fix at
 MAX_SESSION_S = 3 * 3600
 IDLE_STOP_S = 15 * 60        # no GPS from the phone for this long ends the session
 LINK_WAIT_S = 30 * 60        # an opened link with no Start closes after this
-TUNNEL_URL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+# Not api.trycloudflare.com: cloudflared names that one in its error messages.
+TUNNEL_URL = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
 EARTH_RADIUS_M = 6371008.8
 
 
@@ -186,7 +187,13 @@ class RangeTest:
                 break
             if not line:
                 raise RuntimeError("cloudflared stopped")
-            match = TUNNEL_URL.search(line.decode(errors="replace"))
+            text = line.decode(errors="replace")
+            if "failed to request quick Tunnel" in text:
+                raise RuntimeError(
+                    "this internet connection cannot reach Cloudflare. "
+                    "Connect the laptop to another network (such as a phone hotspot) and send /rangetest again."
+                )
+            match = TUNNEL_URL.search(text)
             if match:
                 self._drain = asyncio.ensure_future(self._drain_output())
                 return match.group(0)
