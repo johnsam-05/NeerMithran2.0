@@ -107,6 +107,34 @@ straight line from the receiver.
 - The new restart warning fired at 18:43:08, in the middle of the 3-minute
   silence at the edge: part of that gap was the node losing power, not range.
 
+## App test, three walks — 25 Dec 2026, 15:57–16:30
+
+First test with the phone app: a GPS distance for every packet (GPS accuracy
+about ±1-2 m, no gaps in the track). Node N01 sent a report every 5 s and was
+carried out and back three times. Lost packets are counted from the sequence
+numbers and placed evenly between the packets heard on each side. Receiver
+height and obstacles were not written down yet.
+
+| Distance | Heard / sent | Delivery | Average signal |
+|---|---|---|---|
+| 0–25 m | 41 / 43 | 95 % | -89 dBm |
+| 25–50 m | 36 / 38 | 95 % | -99 dBm |
+| 50–75 m | 50 / 65 | 77 % | -100 dBm |
+| 75–100 m | 41 / 68 | 60 % | -101 dBm |
+| 100–125 m | 39 / 61 | 64 % | -101 dBm |
+| 125–150 m | 39 / 61 | 64 % | -102 dBm |
+| 150–159 m | 9 / 58 | 16 % | -102 dBm |
+
+- Farthest packet: 159 m, the farthest point walked. Total 255 of 394 (65 %).
+- The walks differ a lot. At 125–150 m the third walk out got 19 of 19
+  packets; the second walk out got 7 of 23. At 75–100 m the middle part of the
+  second walk got only 12 of 32. The cause is not known.
+- At 150–159 m delivery was low on every walk, so about 150 m was the edge.
+- The sequence numbers never restarted: no gap came from a node power loss.
+- The signal reading stays at -101 to -103 dBm from about 75 m on while
+  delivery changes, so it cannot be used to predict the edge. It may be
+  showing the noise level at the receiver (not tested).
+
 ## Commands over LoRa — 7 Dec 2026, 00:25
 
 `gateway/tools/lora_cmd_test.py COM10 --interval 5`: settings commands
