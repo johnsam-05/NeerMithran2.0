@@ -109,8 +109,8 @@ up to 2.1.0 drove the module's pins with 5 V, which its manual says may burn
 it. From 2.1.1 the firmware never drives them high: it pulls a pin down or
 lets go of it, and the module's own pull-up makes the 3.3 V level (see
 `e220.h`). **Do not connect a new module without dividers to a Nano that runs
-older firmware or a `linktest` sketch.** This firmware compiles for every
-board; it is not tested on hardware yet.
+older firmware or a `linktest` sketch.** Tested on
+the receiver on 25 Dec 2026 (8 of 8 commands sent); not yet on a node.
 
 The PCB has the dividers. There, set `E220_HAS_DIVIDERS` to `1` in both copies
 of `e220.h`: the pull-ups are too weak to work against a divider.

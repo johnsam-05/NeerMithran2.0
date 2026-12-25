@@ -241,6 +241,29 @@ Free-space signal for 22 dBm and simple 0 dBi antennas, against the readings
 - Next: check both antennas and connectors, then swap one part at a time at a
   fixed 3 m and compare the readings.
 
+## Bench checks — 25 Dec 2026, 22:38–23:35
+
+Both units indoors, about 3 m apart.
+
+| Check | Result |
+|---|---|
+| Signal on the floor, before touching anything | -73 to -78 dBm |
+| While Node A's antenna was wiggled | -91 to -63 dBm; about -62 dBm later |
+| While the receiver's antenna was wiggled | -73 to -77 dBm |
+| Node A on a power bank, 5 s reports, no sleep | 358 of 358 in 29.9 min, no restart, no switch-off |
+| Commands to N01, before | the first 4 failed, 3 tries each |
+| Commands to N01, after Node A was handled and restarted | 8 of 8, all on the first try, median 1.4 s |
+| The same with receiver firmware 2.1.1 (no 5 V on the radio's RXD) | 8 of 8, all on the first try, median 1.4 s |
+
+- The jump while wiggling Node A's antenna suggests a loose contact there; it
+  was not confirmed. The user chose not to look further into the range.
+- While commands failed, reports still arrived, and the receiver's radio did
+  go into sending (it missed 5 of 5 reports during timed bursts, 0 of 4
+  without). So the fault was on Node A's receiving side. A loose TXD-D4 wire
+  would do this; the exact cause was not recorded.
+- Commands had last worked on 16 Dec, so **test a command, not only the
+  reports, before every demo.**
+
 ## Commands over LoRa — 7 Dec 2026, 00:25
 
 `gateway/tools/lora_cmd_test.py COM10 --interval 5`: settings commands
