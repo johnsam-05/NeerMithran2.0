@@ -24,6 +24,20 @@ stock. Delivery is free above ₹999.
 | [18650 cell, DMEGC 2600 mAh](https://robu.in/product/dmegc-inr18650-26e-3-7v-2600mah-li-ion-battery/) | R101322 | 2 | ₹458 | Power without a cable. One per soil node; a second one can be added in parallel later |
 | [Single 18650 holder with wires, pack of 2](https://robu.in/product/1-x-18650-cell-box/) | 31515 | 1 | ₹30 | Holds the cells without soldering on them |
 
+### Buying in three steps
+
+The budget is tight, so the order is split (25 Dec 2026). Step 1 comes first because
+it shows two nodes sending at the same time.
+
+| Step | Parts | Cost |
+|---|---|---|
+| 1 | 1 Nano, 1 E220, 1 antenna, 1 soil sensor | ₹1,041 |
+| 2 | 1 Nano, 1 E220, 1 antenna, relay module, 2 pumps, 2 pipes | ₹1,296 |
+| 3 | 2 cells, holder pack, 2 TP4056, 2 MT3608 | ₹594 |
+
+Until step 2, node A keeps its own pump. Until step 3, the nodes run from a phone
+charger or a power bank.
+
 ## From a local electronics shop: about ₹200 (estimate, not checked)
 
 | Part | Qty | Why it is needed |
