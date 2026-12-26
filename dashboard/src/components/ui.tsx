@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Info, OctagonAlert } from "lucide-react";
+import { AlertTriangle, BatteryFull, BatteryMedium, BatteryWarning, CheckCircle2, Info, OctagonAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Level } from "../api";
 
@@ -65,5 +65,15 @@ export function Segmented<T extends string>({
         </button>
       ))}
     </div>
+  );
+}
+
+/** Charge left as icon + number; the colour only repeats what the number says. */
+export function Battery({ pct }: { pct: number }) {
+  const [Icon, tone] = pct < 20 ? [BatteryWarning, "critical"] : pct < 50 ? [BatteryMedium, "warning"] : [BatteryFull, "good"];
+  return (
+    <span className={`status-text ${tone} tabular`} style={{ display: "inline-flex", alignItems: "center", gap: 5 }} aria-label={`Battery about ${pct.toFixed(0)} percent`}>
+      <Icon size={16} aria-hidden /> {pct.toFixed(0)}%
+    </span>
   );
 }

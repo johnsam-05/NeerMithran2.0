@@ -15,19 +15,19 @@ That has two problems:
 ```
  Land node 1   Land node 2   Land node N        Water node
  soil moisture soil moisture soil moisture      tank level (ultrasonic)
- (+ DHT11)                                      relay → pump
+ (+ DHT11)                                      relay → 2 pumps
       \             |             /                  |
        \____________|____________/__________________/
-                      LoRa 866 MHz (2-5 km)
+                      LoRa 866 MHz (heard up to 401 m)
                               |
                    Receiver (Nano + E220) ── USB
                               |
-                 Gateway  (laptop today → Raspberry Pi 4B)
+                 Gateway  (Python program on a laptop)
         ┌─────────────────────┼──────────────────────────┐
      Storage            Weather service              Decision engine
      SQLite             Open-Meteo forecast          dynamic threshold
      readings,          + offline cache              per zone, pump
-     events,            (+ ML fallback, phase 3)     leases, safety
+     events,            (+ offline forecast model)   leases, safety
      forecasts                                       rules
         └─────────────────────┼──────────────────────────┘
                               |
@@ -99,20 +99,21 @@ The gateway keeps six years of observed weather for the farm (Open-Meteo
 archive, downloaded once and topped up while online). From it, it trains a
 small model that predicts tomorrow's evaporation (ridge regression) and chance
 of rain (logistic regression) from the date and the field's own temperature
-and humidity readings. It is plain Python, so it runs on the Raspberry Pi
-without extra libraries, and is tested on the most recent year, which it does
-not see while training. For Tirunelveli: evaporation error 0.68 mm vs 0.93 mm
-for seasonal averages; rain/no-rain right on 68 % of days vs 62 %.
+and humidity readings. It is plain Python, so it runs without extra
+libraries, and is tested on the most recent year, which it does
+not see while training. Trained on 26 Dec 2026: evaporation error 0.69 mm vs 0.88 mm
+for seasonal averages; rain/no-rain right on 65 % of days vs 61 %.
 
 ### Water-savings report
 
 The Insights page replays past seasons hour by hour with a simple soil model
 and three ways of watering: a daily timer, a fixed-threshold sensor, and
-NeerMithran's dynamic threshold. For Tirunelveli 2021-2025 the sensor
-strategies used about 45 % less water than a timer. The weather adjustment
-saved a further 1-3.5 % over a fixed threshold, mainly by not watering just
-before rain. The fixed-threshold sensor gets most of the saving; the forecast
-adds a smaller saving on top.
+NeerMithran's dynamic threshold. From January 2022 to
+20 December 2026 NeerMithran used 43 % less water than the timer and 1.8 % less
+than a fixed threshold, mainly by not watering just before rain. The
+sensor gives most of the saving; the forecast adds a smaller saving on top. Both
+are upper bounds: the replay uses the weather that really came as its "forecast",
+and the timer ignores rain.
 
 Everything else — data collection, pump control, the dashboard — runs on the
 gateway itself and never needs the internet.

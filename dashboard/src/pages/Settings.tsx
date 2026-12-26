@@ -168,7 +168,7 @@ function LinkSettings() {
         </div>
         <label className="row small" style={{ cursor: "pointer" }}>
           <input type="checkbox" checked={simulator} onChange={(e) => setSimulator(e.target.checked)} />
-          Run the simulated field (three virtual nodes, clearly marked "Simulated")
+          Run the simulated field (four virtual nodes in three zones, clearly marked "Simulated")
         </label>
         <div className="row">
           <button className="btn primary" type="submit" disabled={busy}>
@@ -178,31 +178,48 @@ function LinkSettings() {
       </form>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
       {status && status.transports.length > 0 && (
-        <table className="table">
-          <tbody>
-            {status.transports.map((t) => (
-              <tr key={t.name}>
-                <td>
-                  <span className={`dot ${t.connected ? "good" : "critical"}`} style={{ display: "inline-block", marginRight: 8 }} />
-                  {t.kind === "serial" ? `USB ${t.port}` : "Simulator"}
-                </td>
-                <td className="small muted">
-                  {t.connected ? "connected" : t.last_error ?? "waiting for device…"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table className="table">
+            <tbody>
+              {status.transports.map((t) => (
+                <tr key={t.name}>
+                  <td>
+                    <span className={`dot ${t.connected ? "good" : "critical"}`} style={{ display: "inline-block", marginRight: 8 }} />
+                    {t.kind === "serial" ? `USB ${t.port}` : "Simulator"}
+                  </td>
+                  <td className="small muted">
+                    {t.connected ? "connected" : t.last_error ?? "waiting for device…"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
 }
 
 function ZoneRow({ zone }: { zone: Zone }) {
-  const { crops } = useStore();
+  const { crops, nodes, zones } = useStore();
   const [name, setName] = useState(zone.name);
   const [crop, setCrop] = useState(zone.crop);
   const [base, setBase] = useState(zone.base_override?.toString() ?? "");
+  // "none" = measuring only, "" = the pump node placed in the zone, otherwise "<node> <pump number>"
+  const [pump, setPump] = useState(zone.monitor_only ? "none" : zone.pump_node_id ? `${zone.pump_node_id} ${zone.pump_ch}` : "");
+  const pumps = Object.values(nodes)
+    .filter((n) => n.registered && n.capabilities.includes("PUMP"))
+    .flatMap((n) => (n.capabilities.includes("PUMP2") ? [1, 2] : [1]).map((ch) => {
+      const usedBy = Object.values(zones).find((z) => z.id !== zone.id && z.pump_unit === n.id && z.pump_unit_ch === ch);
+      return {
+        value: `${n.id} ${ch}`,
+        label: `${n.name}${n.capabilities.includes("PUMP2") ? `, pump ${ch}` : ""}${usedBy ? ` (waters ${usedBy.name})` : ""}`,
+        used: Boolean(usedBy),
+      };
+    }));
+  if (zone.pump_node_id && !pumps.some((p) => p.value === `${zone.pump_node_id} ${zone.pump_ch}`)) {
+    pumps.push({ value: `${zone.pump_node_id} ${zone.pump_ch}`, label: `${zone.pump_node_id}, pump ${zone.pump_ch} (not available)`, used: false });
+  }
   const { busy, msg, run } = useAction();
 
   const save = (e: FormEvent) => {
@@ -210,6 +227,8 @@ function ZoneRow({ zone }: { zone: Zone }) {
     const changes: Record<string, unknown> = { name: name.trim(), crop };
     if (base.trim() === "") changes.clear_base_override = true;
     else changes.base_override = Number(base);
+    const [pumpNode, pumpCh] = pump && pump !== "none" ? pump.split(" ") : [null, "1"];
+    Object.assign(changes, { monitor_only: pump === "none", pump_node_id: pumpNode, pump_ch: Number(pumpCh) });
     run(() => api.updateZone(zone.id, changes), "Saved.");
   };
 
@@ -228,6 +247,18 @@ function ZoneRow({ zone }: { zone: Zone }) {
                 {c.label} (base {c.base}%)
               </option>
             ))}
+          </select>
+        </label>
+        <label className="field">
+          Watered by
+          <select value={pump} onChange={(e) => setPump(e.target.value)}>
+            <option value="">The pump node in this zone</option>
+            {pumps.map((p) => (
+              <option key={p.value} value={p.value} disabled={p.used}>
+                {p.label}
+              </option>
+            ))}
+            <option value="none">No watering, only measure</option>
           </select>
         </label>
         <label className="field">
@@ -277,7 +308,7 @@ function ZoneSettings() {
         <h2>Zones and crops</h2>
       </div>
       <p className="small muted" style={{ margin: 0 }}>
-        A zone is an area watered by one pump or valve. Its crop sets the base threshold; tomorrow's weather then adjusts it.
+        A zone is an area watered by one pump, or one that is only measured. Its crop sets the base threshold; tomorrow's weather then adjusts it.
       </p>
       {Object.values(zones).map((z) => (
         <ZoneRow key={z.id} zone={z} />
@@ -319,7 +350,7 @@ export function Settings() {
   const { isAdmin } = useAuth();
   if (!isAdmin) {
     return (
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", alignItems: "start" }}>
+      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", alignItems: "start" }}>
         <div className="stack">
           <MyAccount />
           <MyTelegramCard />
@@ -329,7 +360,7 @@ export function Settings() {
     );
   }
   return (
-    <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", alignItems: "start" }}>
+    <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", alignItems: "start" }}>
       <div className="stack">
         <LocationSettings />
         <LinkSettings />

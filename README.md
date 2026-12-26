@@ -27,6 +27,8 @@ working without internet.
 - [Architecture](docs/architecture.md)
 - [Link protocol](docs/protocol.md)
 - [Wiring](docs/wiring.md)
+- [Schematics: soil node, water node, gateway receiver](docs/schematics/neermithran-schematics.pdf)
+- [Build soil node 2](docs/build-soil-node-2.md), [build the water node](docs/build-water-node.md)
 - [Telegram bot](docs/telegram.md)
 - [Range test phone app](docs/range-app.md)
 - [Review demo script](docs/review-demo.md)
@@ -83,6 +85,10 @@ then pick its COM port in **Settings → Node link**.
 cd gateway
 .venv\Scripts\python -m pytest
 ```
+
+`tools/system_test.py` runs the whole system against simulated nodes (lost node,
+empty tank, low battery, gateway restart, sleeping node). `tools/two_node_test.py`
+checks two real nodes that send at the same time.
 
 ## Branching
 

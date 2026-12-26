@@ -24,6 +24,35 @@ ultrasonic tank sensor, and a relay that switches the pump. Pin numbers match
 
 A bare 4-pin DHT11 (not on a module) needs a 10 kΩ resistor between DATA and 5V.
 
+## Separate soil and water nodes (planned hardware, not tested yet)
+
+The radio is wired the same way on every node (see below).
+
+**Soil nodes** (`NODE_BOARD` 1 to 3): soil sensor on A3, DHT11 on D3 (node 1
+only), and the battery level on A6:
+
+```
+ Battery (+) ──[100k]──┬──[100k]── GND
+                       ├── A6
+                       └──[100 nF]── GND
+```
+
+While no battery is connected, run a wire from A6 to GND: an open pin would
+report an invented battery level.
+
+Never connect more than one cell's voltage (4.2 V) here: cells only in parallel.
+
+**Water node** (`NODE_BOARD` 4): ultrasonic sensor on D9 and D10, relay input 1
+(pump 1, zone 1) on **D8**, relay input 2 (pump 2, zone 2) on **D11**. The
+2-channel relay board switches on when its input is LOW. Put a 10 kΩ resistor
+from each input to 5V, so the pumps stay off while the Nano starts (without the
+resistor a pump may twitch at power-on). The pumps get their own 5 V charger, so
+a starting pump cannot restart the Nano; the pump current goes through the relay
+contacts, never through the Nano.
+
+Step-by-step guides: [soil node 2](build-soil-node-2.md),
+[water node](build-water-node.md).
+
 ## Pump circuit
 
 The pump gets its **own power supply**. Never power it from the Nano.
@@ -82,10 +111,17 @@ The E220's signal pins are 3.3 V. The recommended wiring puts a divider on
 each Nano → module line (RXD, M0, M1): Nano pin → 1 kΩ → module pin, and
 2 kΩ from the module pin to GND. TXD goes straight to D4.
 
-The prototype currently runs **without** the dividers (no resistors were at
-hand). It works, but it drives the module's pins above their rating, which
-can shorten its life; a module that suddenly stops answering is the sign.
-The PCB will have the dividers.
+The prototype runs **without** the dividers (no resistors at hand). Firmware
+up to 2.1.0 drove the module's pins with 5 V, which its manual says may burn
+it. From 2.1.1 the firmware never drives them high: it pulls a pin down or
+lets go of it, and the module's own pull-up makes the 3.3 V level (see
+`e220.h`). **Do not connect a new module without dividers to a Nano that runs
+older firmware or a `linktest` sketch.** Tested on
+the receiver and node N01 on 25 Dec 2026: the radio answers its settings check
+at boot and 12 of 12 commands were confirmed.
+
+The PCB has the dividers. There, set `E220_HAS_DIVIDERS` to `1` in both copies
+of `e220.h`: the pull-ups are too weak to work against a divider.
 
 ### M0 / M1 must be firmly connected
 

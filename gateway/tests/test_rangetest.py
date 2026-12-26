@@ -93,3 +93,12 @@ def test_packets_without_gps_have_no_distance(tmp_path):
     assert s["distance_m"] is None and s["farthest_heard_m"] is None
     assert "waiting for the phone's GPS" in gw.rangetest.tick_text()
     gw.db.close()
+
+
+def test_tunnel_error_is_not_taken_for_the_link():
+    from neermithran.rangetest import TUNNEL_URL
+
+    error = 'failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": no such host'
+    assert TUNNEL_URL.search(error) is None
+    good = "INF |  https://calm-river-field-test.trycloudflare.com  |"
+    assert TUNNEL_URL.search(good).group(0) == "https://calm-river-field-test.trycloudflare.com"

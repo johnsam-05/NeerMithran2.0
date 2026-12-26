@@ -6,6 +6,79 @@
 // NeerMithran device must use. Then it returns to transparent mode.
 #pragma once
 #include <Arduino.h>
+#include <SoftwareSerial.h>
+
+// ---- No 5 V on the radio's signal pins --------------------------------------
+// The E220's signal pins are 3.3 V and its manual warns that 5 V may burn the
+// module. Without resistor dividers the Nano must never drive those pins HIGH,
+// so:
+//  RXD   : the Nano pulls the line down for a 0 and lets go for a 1. The
+//          module's own weak pull-up then makes the 3.3 V level.
+//  M0/M1 : driven LOW in normal use. For HIGH (configuration mode, about a
+//          second at boot) only the Nano's internal pull-up is on: its 20-50
+//          kOhm limit the current to well under 0.1 mA.
+// On a board with the resistor dividers (the PCB) set E220_HAS_DIVIDERS to 1:
+// a divider's 2 kOhm to GND is stronger than these pull-ups.
+#ifndef E220_HAS_DIVIDERS
+#define E220_HAS_DIVIDERS 0
+#endif
+
+class E220Serial : public SoftwareSerial {
+ public:
+  E220Serial(uint8_t rxPin, uint8_t txPin) : SoftwareSerial(rxPin, txPin), tx_(txPin) {}
+
+#if !E220_HAS_DIVIDERS
+  // SoftwareSerial's constructor has set the pin to output HIGH; undo that.
+  // Call this first in setup().
+  void release() {
+    pinMode(tx_, INPUT);
+    digitalWrite(tx_, LOW);  // internal pull-up off, and LOW when made output
+    ddr_ = portModeRegister(digitalPinToPort(tx_));
+    mask_ = digitalPinToBitMask(tx_);
+  }
+
+  // One byte, 9600 baud, 8N1. Interrupts are off while it is sent, as in
+  // SoftwareSerial. 103 us + about 1 us for the loop = 104.2 us per bit.
+  size_t write(uint8_t b) override {
+    uint16_t frame = ((uint16_t)b << 1) | 0x200;  // start bit 0, data, stop bit 1
+    uint8_t sreg = SREG;
+    cli();
+    for (uint8_t i = 0; i < 10; i++) {
+      if (frame & 1) *ddr_ &= ~mask_;
+      else *ddr_ |= mask_;
+      frame >>= 1;
+      delayMicroseconds(103);
+    }
+    SREG = sreg;
+    return 1;
+  }
+  using Print::write;
+
+ private:
+  volatile uint8_t *ddr_ = nullptr;
+  uint8_t mask_ = 0;
+#else
+  void release() {}
+
+ private:
+#endif
+  uint8_t tx_;
+};
+
+static inline void e220ModePin(uint8_t pin, bool high) {
+#if E220_HAS_DIVIDERS
+  digitalWrite(pin, high ? HIGH : LOW);
+  pinMode(pin, OUTPUT);
+#else
+  if (high) {
+    pinMode(pin, INPUT_PULLUP);
+  } else {
+    pinMode(pin, INPUT);     // never output while the level is still HIGH
+    digitalWrite(pin, LOW);
+    pinMode(pin, OUTPUT);
+  }
+#endif
+}
 
 // 850.125 MHz + channel -> 16 = 866.125 MHz (inside India's 865-867 MHz
 // licence-free band).
@@ -85,10 +158,8 @@ static bool e220Write(S &port, uint8_t addr, const uint8_t *values, uint8_t len)
 // Returns 0 = already correct, 1 = updated, -1 = module did not answer.
 template <typename S>
 static int e220Configure(S &port, uint8_t m0Pin, uint8_t m1Pin) {
-  pinMode(m0Pin, OUTPUT);
-  pinMode(m1Pin, OUTPUT);
-  digitalWrite(m0Pin, HIGH);
-  digitalWrite(m1Pin, HIGH);
+  e220ModePin(m0Pin, true);
+  e220ModePin(m1Pin, true);
   delay(500);
 
   int result = -1;
@@ -109,8 +180,21 @@ static int e220Configure(S &port, uint8_t m0Pin, uint8_t m1Pin) {
     }
   }
 
-  digitalWrite(m0Pin, LOW);
-  digitalWrite(m1Pin, LOW);
+  e220ModePin(m0Pin, false);
+  e220ModePin(m1Pin, false);
   delay(300);
   return result;
+}
+
+// Deep sleep: the module neither sends nor hears, and uses about 5 uA. It must
+// have finished sending; the settings stay.
+static inline void e220Sleep(uint8_t m0Pin, uint8_t m1Pin) {
+  e220ModePin(m0Pin, true);
+  e220ModePin(m1Pin, true);
+}
+
+static inline void e220Wake(uint8_t m0Pin, uint8_t m1Pin) {
+  e220ModePin(m0Pin, false);
+  e220ModePin(m1Pin, false);
+  delay(300);
 }

@@ -8,6 +8,11 @@
 #include <EEPROM.h>
 #include "config.h"
 
+#if CAN_SLEEP
+#include <avr/sleep.h>
+#include <avr/wdt.h>
+#endif
+
 #if HAS_DHT
 #include <DHT.h>
 DHT dht(DHT_PIN, DHT11);
@@ -16,7 +21,7 @@ DHT dht(DHT_PIN, DHT11);
 #if LINK_LORA
 #include <SoftwareSerial.h>
 #include "e220.h"
-SoftwareSerial loraSerial(LORA_RX_PIN, LORA_TX_PIN);
+E220Serial loraSerial(LORA_RX_PIN, LORA_TX_PIN);
 #define LINK loraSerial
 #else
 #define LINK Serial
@@ -51,9 +56,25 @@ bool rxOverflow = false;
 unsigned long lastRxMs = 0;   // when the last byte from the gateway arrived
 
 unsigned long lastReportMs = 0;
-bool pumpOn = false;
-unsigned long pumpLeaseEndMs = 0;
-unsigned long pumpStartMs = 0;
+unsigned long reportWaitMs = 0;   // report interval plus this round's random extra
+#if HAS_PUMP
+struct Pump {
+  uint8_t pin;
+  bool on;
+  unsigned long leaseEndMs;
+  unsigned long startMs;
+};
+Pump pumps[PUMP_COUNT] = {
+  {PUMP1_PIN, false, 0, 0},
+#if PUMP_COUNT_IS_2
+  {PUMP2_PIN, false, 0, 0},
+#endif
+};
+#endif
+#if CAN_SLEEP
+unsigned long awakeSinceMs = 0;               // start of the current awake time
+unsigned long awakeForMs = AWAKE_AFTER_BOOT_MS;
+#endif
 uint8_t stickyFaults = 0;   // event faults, cleared after one report
 float lastDistanceCm = -1;  // -1 = unknown
 
@@ -106,8 +127,8 @@ void sendAck(uint16_t ref, bool ok, const char *err) {
 }
 
 void sendHello() {
-  char fields[80];
-  char caps[24] = "";
+  char fields[96];
+  char caps[40] = "";
 #if HAS_SOIL
   strcat(caps, "SOIL+");
 #endif
@@ -119,6 +140,15 @@ void sendHello() {
 #endif
 #if HAS_PUMP
   strcat(caps, "PUMP+");
+#endif
+#if PUMP_COUNT_IS_2
+  strcat(caps, "PUMP2+");
+#endif
+#if HAS_BATTERY
+  strcat(caps, "BAT+");
+#endif
+#if CAN_SLEEP
+  strcat(caps, "SLP+");
 #endif
   size_t len = strlen(caps);
   if (len) caps[len - 1] = '\0';
@@ -141,13 +171,29 @@ void loadSettings() {
 void saveSettings() { EEPROM.put(0, settings); }
 
 // ---- Sensors ----------------------------------------------------------------
-int readSoilRaw() {
+int readSoilOnce() {
   long sum = 0;
   for (uint8_t i = 0; i < 8; i++) {
     sum += analogRead(SOIL_PIN);
     delay(2);
   }
   return (int)(sum / 8);
+}
+
+int readSoilRaw() {
+#if CAN_SLEEP
+  // The gateway uses a sleeping node's reading as it is, because averaging over
+  // several reports would take many minutes. So drop a single spike here: the
+  // middle one of three.
+  int a = readSoilOnce();
+  delay(60);
+  int b = readSoilOnce();
+  delay(60);
+  int c = readSoilOnce();
+  return max(min(a, b), min(max(a, b), c));
+#else
+  return readSoilOnce();
+#endif
 }
 
 float readDistanceCm() {
@@ -161,11 +207,36 @@ float readDistanceCm() {
   return us * 0.0343f / 2.0f;
 }
 
-// ---- Pump -------------------------------------------------------------------
-void setRelay(bool on) {
-#if HAS_PUMP
-  digitalWrite(RELAY_PIN, (on == (bool)RELAY_ACTIVE_HIGH) ? HIGH : LOW);
+#if HAS_BATTERY
+// The 5 V supply is the ADC's reference and is never exactly 5 V, so it is
+// measured first against the chip's fixed internal reference.
+float readSupplyMv() {
+  ADMUX = _BV(REFS0) | _BV(MUX3) | _BV(MUX2) | _BV(MUX1);  // measure the reference
+  delay(5);                                                // it settles slowly
+  long sum = 0;
+  for (uint8_t i = 0; i < 9; i++) {
+    ADCSRA |= _BV(ADSC);
+    while (ADCSRA & _BV(ADSC)) {}
+    uint16_t value = ADC;
+    if (i > 0) sum += value;                               // the first one is not reliable
+  }
+  return sum > 0 ? BANDGAP_MV * 1023.0f * 8.0f / sum : 0;
+}
+
+float readBatteryV() {
+  float supplyMv = readSupplyMv();
+  analogRead(BATTERY_PIN);                                 // first reading after a change of input
+  delay(5);
+  long sum = 0;
+  for (uint8_t i = 0; i < 8; i++) sum += analogRead(BATTERY_PIN);
+  return sum / 8.0f / 1023.0f * supplyMv / 1000.0f * BATTERY_DIVIDER;
+}
 #endif
+
+// ---- Pumps ------------------------------------------------------------------
+#if HAS_PUMP
+void setRelay(uint8_t pin, bool on) {
+  digitalWrite(pin, (on == (bool)RELAY_ACTIVE_HIGH) ? HIGH : LOW);
 }
 
 bool tankIsDry() {
@@ -173,34 +244,36 @@ bool tankIsDry() {
          lastDistanceCm > settings.dryCutoffCm;
 }
 
-void pumpStop(uint8_t reasonFault) {
-  if (!pumpOn) return;
-  pumpOn = false;
-  setRelay(false);
+void pumpStop(Pump &pump, uint8_t reasonFault) {
+  if (!pump.on) return;
+  pump.on = false;
+  setRelay(pump.pin, false);
   stickyFaults |= reasonFault;
   debug("pump OFF");
   lastReportMs = 0;  // report the change right away
 }
 
-void pumpStart(unsigned long durS) {
+void pumpStart(Pump &pump, unsigned long durS) {
   unsigned long now = millis();
-  if (!pumpOn) {
-    pumpOn = true;
-    pumpStartMs = now;
-    setRelay(true);
+  if (!pump.on) {
+    pump.on = true;
+    pump.startMs = now;
+    setRelay(pump.pin, true);
     debug("pump ON");
     lastReportMs = 0;
   }
-  pumpLeaseEndMs = now + durS * 1000UL;
+  pump.leaseEndMs = now + durS * 1000UL;
 }
 
-// While the pump runs, the tank level is checked every few seconds no matter
+// While a pump runs, the tank level is checked every few seconds no matter
 // how long the report interval is, so the dry cut-off reacts quickly.
 const unsigned long PUMP_TANK_CHECK_MS = 2000UL;
 unsigned long lastTankCheckMs = 0;
 
 void checkPumpSafety() {
-  if (!pumpOn) return;
+  bool anyOn = false;
+  for (Pump &pump : pumps) anyOn |= pump.on;
+  if (!anyOn) return;
   unsigned long now = millis();
 #if HAS_TANK
   if (now - lastTankCheckMs >= PUMP_TANK_CHECK_MS) {
@@ -209,15 +282,19 @@ void checkPumpSafety() {
     if (d > 0) lastDistanceCm = d;
   }
 #endif
-  if ((long)(now - pumpLeaseEndMs) >= 0) {
-    debug("lease expired");
-    pumpStop(0);
-  } else if (now - pumpStartMs >= MAX_CONTINUOUS_RUN_S * 1000UL) {
-    pumpStop(FAULT_MAX_RUN);
-  } else if (tankIsDry()) {
-    pumpStop(FAULT_TANK_DRY);
+  for (Pump &pump : pumps) {
+    if (!pump.on) continue;
+    if ((long)(now - pump.leaseEndMs) >= 0) {
+      debug("lease expired");
+      pumpStop(pump, 0);
+    } else if (now - pump.startMs >= MAX_CONTINUOUS_RUN_S * 1000UL) {
+      pumpStop(pump, FAULT_MAX_RUN);
+    } else if (tankIsDry()) {
+      pumpStop(pump, FAULT_TANK_DRY);
+    }
   }
 }
+#endif
 
 // ---- Telemetry --------------------------------------------------------------
 void appendField(char *buf, size_t size, const char *key, const char *value) {
@@ -291,7 +368,20 @@ void sendTelemetry() {
 #endif
 
 #if HAS_PUMP
-  appendField(fields, sizeof(fields), "P", pumpOn ? "1" : "0");
+  appendField(fields, sizeof(fields), "P", pumps[0].on ? "1" : "0");
+#endif
+#if PUMP_COUNT_IS_2
+  appendField(fields, sizeof(fields), "P2", pumps[1].on ? "1" : "0");
+#endif
+
+#if HAS_BATTERY
+  float volts = readBatteryV();
+  if (volts < 2.0f) {
+    appendField(fields, sizeof(fields), "BV", "NA");  // nothing connected to A6
+  } else {
+    dtostrf(volts, 0, 2, num);
+    appendField(fields, sizeof(fields), "BV", num);
+  }
 #endif
 
   itoa(faults, num, 10);
@@ -328,16 +418,21 @@ bool findField(const char *fields, const char *key, char *out, size_t outSize) {
 void handleCmd(uint16_t seq, const char *fields, bool *ok, const char **err) {
 #if HAS_PUMP
   char val[8];
-  if (!findField(fields, "PUMP", val, sizeof(val))) { *ok = false; *err = "ARG"; return; }
+  uint8_t index = 0;
+  if (!findField(fields, "PUMP", val, sizeof(val))) {
+    if (!findField(fields, "PUMP2", val, sizeof(val))) { *ok = false; *err = "ARG"; return; }
+    index = 1;
+  }
+  if (index >= PUMP_COUNT) { *ok = false; *err = "CAP"; return; }
   if (val[0] == '0') {
-    pumpStop(0);
+    pumpStop(pumps[index], 0);
     return;
   }
   if (!findField(fields, "DUR", val, sizeof(val))) { *ok = false; *err = "ARG"; return; }
   long dur = atol(val);
   if (dur < 1 || dur > (long)MAX_LEASE_S) { *ok = false; *err = "ARG"; return; }
   if (tankIsDry()) { *ok = false; *err = "DRY"; return; }
-  pumpStart((unsigned long)dur);
+  pumpStart(pumps[index], (unsigned long)dur);
 #else
   *ok = false;
   *err = "CAP";
@@ -351,6 +446,7 @@ void handleCfg(const char *fields, bool *ok, const char **err) {
     long v = atol(val);
     if (v < 2 || v > 3600) { *ok = false; *err = "ARG"; return; }
     settings.intervalS = (uint16_t)v;
+    reportWaitMs = v * 1000UL;  // from now on, not after the old wait
     changed = true;
   }
   if (findField(fields, "DRY", val, sizeof(val))) {
@@ -362,6 +458,17 @@ void handleCfg(const char *fields, bool *ok, const char **err) {
   if (!changed) { *ok = false; *err = "ARG"; return; }
   saveSettings();
 }
+
+#if CAN_SLEEP
+// Never shortens the time that is already promised.
+void stayAwake(unsigned long ms) {
+  unsigned long now = millis();
+  unsigned long used = now - awakeSinceMs;
+  if (used < awakeForMs && awakeForMs - used >= ms) return;
+  awakeSinceMs = now;
+  awakeForMs = ms;
+}
+#endif
 
 void handleLine(char *line) {
   char *start = strchr(line, '$');
@@ -392,6 +499,9 @@ void handleLine(char *line) {
 
   if (strcmp(node, NODE_ID) != 0 && strcmp(node, "*") != 0) return;
   uint16_t seq = (uint16_t)strtoul(seqText, NULL, 10);
+#if CAN_SLEEP
+  stayAwake(AWAKE_AFTER_COMMAND_MS);  // more may follow, or a retry if our answer is lost
+#endif
 
   if (strcmp(type, "PING") == 0) {
     sendHello();
@@ -440,11 +550,103 @@ void pollLink() {
   }
 }
 
+// ---- Sleep ------------------------------------------------------------------
+#if CAN_SLEEP
+extern volatile unsigned long timer0_millis;  // the counter behind millis()
+volatile bool wdtFired = false;
+uint16_t wdtSecondMs = 1000;                  // real length of the watchdog's "1 s"
+
+ISR(WDT_vect) { wdtFired = true; }
+
+// The watchdog timer is the only clock that runs in deep sleep. Here it only
+// wakes the chip; it never resets it. `period`: 6 = 1 s, 7 = 2 s, 8 = 4 s, 9 = 8 s.
+void wdtStart(uint8_t period) {
+  uint8_t bits = _BV(WDIE) | (period & 7) | (period & 8 ? _BV(WDP3) : 0);
+  cli();
+  wdt_reset();
+  wdtFired = false;
+  MCUSR &= ~_BV(WDRF);
+  WDTCSR = _BV(WDCE) | _BV(WDE);
+  WDTCSR = bits;
+  sei();
+}
+
+// The watchdog's clock is up to 10 % off, so it is compared with the crystal.
+void calibrateWdt() {
+  unsigned long start = millis();
+  wdtStart(6);
+  while (!wdtFired && millis() - start < 1500) {}
+  wdt_disable();
+  unsigned long ms = millis() - start;
+  if (wdtFired && ms > 700 && ms < 1400) wdtSecondMs = ms;
+}
+
+void deepSleep(uint8_t period) {
+  wdtStart(period);
+  set_sleep_mode(SLEEP_MODE_PWR_DOWN);
+  while (true) {
+    cli();
+    if (wdtFired) break;
+    sleep_enable();
+    sleep_bod_disable();
+    sei();
+    sleep_cpu();      // the instruction after sei() always runs: no wake-up is missed
+    sleep_disable();
+  }
+  // millis() stood still: add the time that has passed.
+  timer0_millis += (unsigned long)wdtSecondMs << (period - 6);
+  sei();
+  wdt_disable();
+}
+
+bool maySleep() {
+  return settings.intervalS >= SLEEP_FROM_S && lastReportMs != 0 && rxLen == 0 &&
+         !LINK.available() && millis() - awakeSinceMs >= awakeForMs;
+}
+
+// Sleeps until the next report is due. Radio and chip sleep together.
+void sleepUntilReport() {
+  unsigned long used = millis() - lastReportMs;
+  if (used + 2 * wdtSecondMs >= reportWaitMs) return;  // not worth it
+  debug("sleeping");
+  Serial.flush();
+  LINK.stopListening();
+  e220Sleep(LORA_M0_PIN, LORA_M1_PIN);
+  uint8_t adc = ADCSRA;
+  ADCSRA = 0;
+  for (;;) {
+    used = millis() - lastReportMs;
+    if (used >= reportWaitMs) break;
+    unsigned long left = reportWaitMs - used;
+    uint8_t period = 9;
+    while (period > 6 && ((unsigned long)wdtSecondMs << (period - 6)) > left) period--;
+    if (wdtSecondMs > left) break;
+    deepSleep(period);
+  }
+  ADCSRA = adc;
+  e220Wake(LORA_M0_PIN, LORA_M1_PIN);
+  LINK.listen();
+}
+#endif
+
 // ---- Arduino entry points -----------------------------------------------------
 void setup() {
+#if LINK_LORA
+  loraSerial.release();  // no 5 V on the radio's RXD (see e220.h)
+#endif
 #if HAS_PUMP
-  pinMode(RELAY_PIN, OUTPUT);
-  setRelay(false);  // pump off before anything else
+  // Pumps off before anything else. The level is set before the pin becomes an
+  // output: the other way round, a relay that switches on LOW would click on.
+  for (Pump &pump : pumps) {
+    setRelay(pump.pin, false);
+    pinMode(pump.pin, OUTPUT);
+  }
+#endif
+#if HAS_SOIL
+  // The first readings after a reset were up to 25 % too high for about 1 s.
+  // Start that now, long before the first report. (Seen without a probe on the
+  // sensor board; to be checked again with one.)
+  analogRead(SOIL_PIN);
 #endif
   Serial.begin(LINK_BAUD);
 #if LINK_LORA
@@ -462,7 +664,23 @@ void setup() {
 #endif
   loadSettings();
   delay(1500);  // let sensors settle and the host open the port
+#if IS_SOIL_NODE
+  // A different random sequence on every node, also when all get power together.
+  uint16_t seed = 0;
+  for (const char *p = NODE_ID; *p; p++) seed = seed * 31 + *p;
+  randomSeed(seed);
+  delay(REPORT_EXTRA_MS + random(REPORT_RANDOM_MS));
+#endif
+#if CAN_SLEEP
+  calibrateWdt();
+  awakeSinceMs = millis();
+#endif
   debug("NeerMithran node " NODE_ID " v" FW_VERSION " ready");
+#if LINK_LORA
+  // The E220 swallows the first 9 bytes it gets after its settings were read
+  // (measured), which broke every HELLO. Give it blank lines to swallow.
+  for (uint8_t i = 0; i < 12; i++) LINK.write('\n');
+#endif
   sendHello();
 }
 
@@ -473,11 +691,23 @@ void loop() {
     rxLen = 0;
     rxOverflow = false;
   }
+#if HAS_PUMP
   checkPumpSafety();
+#endif
 
   unsigned long now = millis();
-  if (lastReportMs == 0 || now - lastReportMs >= settings.intervalS * 1000UL) {
+  if (lastReportMs == 0 || now - lastReportMs >= reportWaitMs) {
     lastReportMs = now == 0 ? 1 : now;
+    reportWaitMs = settings.intervalS * 1000UL;
+#if IS_SOIL_NODE
+    reportWaitMs += REPORT_EXTRA_MS + random(REPORT_RANDOM_MS);
+#endif
     sendTelemetry();
+#if CAN_SLEEP
+    stayAwake(LISTEN_MS);
+#endif
   }
+#if CAN_SLEEP
+  if (maySleep()) sleepUntilReport();
+#endif
 }

@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 import pytest
 
@@ -112,16 +113,18 @@ def test_simulator_pump_lease_and_rejection():
         link.attach(sim)
         await asyncio.sleep(0.01)  # HELLO frames
         await link.request("SIM-W1", "CMD", {"PUMP": 1, "DUR": 30})
-        assert sim.field.pump_on
+        assert sim.field.pump_on == {1: True, 2: False}
+        await link.request("SIM-W1", "CMD", {"PUMP2": 1, "DUR": 30})
+        assert sim.field.pump_on == {1: True, 2: True}
         await link.request("SIM-W1", "CMD", {"PUMP": 0})
-        assert not sim.field.pump_on
+        assert sim.field.pump_on == {1: False, 2: True}
         with pytest.raises(CommandRejected) as rejected:
             await link.request("SIM-L1", "CMD", {"PUMP": 1, "DUR": 30})
         sim.stop()
         return frames, rejected.value.reason
 
     frames, reason = run(scenario())
-    assert {f.node for f in frames if f.type == "HELLO"} == {"SIM-L1", "SIM-L2", "SIM-W1"}
+    assert {f.node for f in frames if f.type == "HELLO"} == {"SIM-L1", "SIM-L2", "SIM-L3", "SIM-W1"}
     assert reason == "CAP"
 
 
@@ -130,10 +133,12 @@ def test_simulated_field_dries_and_waters():
     start = field.land[0].soil_pct
     field.step()
     assert field.land[0].soil_pct < start
-    field.pump_on, field.lease_end = True, float("inf")
-    before = field.land[0].soil_pct
+    field.pump_on[1], field.lease_end[1] = True, float("inf")
+    before = [n.soil_pct for n in field.land]
     field.step()
-    assert field.land[0].soil_pct > before
+    after = [n.soil_pct for n in field.land]
+    assert after[0] > before[0]                              # pump 1 waters field 1 only
+    assert after[1] < before[1] and after[2] < before[2]
 
 
 def test_simulator_resumes_from_last_readings():
@@ -215,7 +220,7 @@ def test_radio_command_waits_out_the_nodes_next_report():
         link.routes["N01"] = "fake"
         loop = asyncio.get_running_loop()
         # Last report heard 0.85 s ago: the next one is due in 0.15 s.
-        link.last_heard["N01"] = loop.time() - 0.85
+        link._last_report["N01"] = (time.monotonic() - 0.85, 1)
         fake.reply = lambda frame: Frame("ACK", "N01", 2, {"REF": str(frame.seq), "OK": "1"})
         start = loop.time()
         await link.request("N01", "CMD", {"PUMP": 0})
@@ -223,6 +228,53 @@ def test_radio_command_waits_out_the_nodes_next_report():
 
     waited = run(scenario())
     assert 0.35 <= waited < 1.0  # held back until just after the report
+
+
+def test_radio_command_waits_out_the_reports_of_other_nodes():
+    """Three tries in a row met another node's report, so a setting was not taken."""
+    async def scenario(ages):
+        link = LinkManager(lambda f, t: None)
+        link.RADIO_GUARD_S, link.RADIO_SLOT_MAX_S = 0.3, 0.6
+        fake = FakeTransport()
+        link.attach(fake)
+        link.radio.add("fake")
+        link.interval_for = lambda node: 1.0
+        for node, age in ages.items():
+            link.routes[node] = "fake"
+            link._last_report[node] = (time.monotonic() - age, 1)
+        fake.reply = lambda frame: Frame("ACK", "N01", 2, {"REF": str(frame.seq), "OK": "1"})
+        start = time.monotonic()
+        await link.request("N01", "CMD", {"PUMP": 0})
+        return time.monotonic() - start
+
+    assert run(scenario({"N01": 0.2, "N02": 0.3})) < 0.1            # nobody is about to send
+    assert 0.35 <= run(scenario({"N01": 0.2, "N02": 0.85})) < 0.6   # N02 is
+    assert run(scenario({"N01": 0.2, "N02": 4.85})) < 0.1           # N02 has been silent for long
+    crowd = {"N01": 0.2, "N02": 0.8, "N03": 0.45, "N04": 0.1}
+    assert run(scenario(crowd)) < 0.9                               # never held back for ever
+
+
+def test_the_real_time_between_reports_is_learned():
+    """A soil node adds its own extra time (1.9 to 4.3 s) to the interval."""
+    link = LinkManager(lambda f, t: None)
+    interval = 5
+    link.interval_for = lambda node: interval
+    link._note_report(Frame("TEL", "N01", 7, {}))
+
+    def ago(seconds, seq):
+        link._last_report["N01"] = (time.monotonic() - seconds, seq)
+
+    assert 4.9 < link._report_due_in("N01") <= 5
+    ago(6.9, 7)
+    link._note_report(Frame("TEL", "N01", 8, {}))
+    assert 6.8 < link._report_due_in("N01") <= 6.95
+    ago(13.8, 8)
+    link._note_report(Frame("TEL", "N01", 10, {}))       # one was lost: says nothing about the rhythm
+    ago(1.0, 10)
+    link._note_report(Frame("TEL", "N01", 11, {}))       # early, because a pump was switched
+    assert 6.8 < link._report_due_in("N01") <= 6.95
+    interval = 20                                        # new setting: the old rhythm is void
+    assert 19 < link._report_due_in("N01") <= 20
 
 
 def test_late_ack_during_retry_pause_is_accepted():
@@ -312,3 +364,176 @@ def test_node_restart_is_reported_once():
 
     run(scenario())
     assert restarted == ["N01"]
+
+
+def sleeper(link, interval=1.0):
+    """A fake radio with a node that sleeps between its reports."""
+    fake = FakeTransport()
+    link.attach(fake)
+    link.radio.add("fake")
+    link.routes["N02"] = "fake"
+    link.interval_for = lambda node: interval
+    link.sleeps = lambda node: True
+    link.SLEEPER_TURN_S = 0.01
+    link.RADIO_ACK_TIMEOUT_S = 0.05
+    return fake
+
+
+def report(fake, seq=5):
+    fake.on_line(fake, protocol.encode(Frame("TEL", "N02", seq, {"SR": "600", "F": "0"})))
+
+
+def test_settings_for_a_sleeping_node_wait_for_its_report():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = sleeper(link)
+        fake.reply = lambda frame: Frame("ACK", "N02", 6, {"REF": str(frame.seq), "OK": "1"})
+        task = asyncio.ensure_future(link.request("N02", "CFG", {"INT": 10}))
+        await asyncio.sleep(0.15)
+        assert fake.sent == []  # it would not hear it
+        report(fake)
+        await asyncio.wait_for(task, 0.5)
+        return len(fake.sent)
+
+    assert run(scenario()) == 1
+
+
+def test_a_sleeping_node_is_asked_again_only_after_the_next_report():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        link.SLEEPER_AWAKE_S = 0.03
+        fake = sleeper(link)
+        task = asyncio.ensure_future(link.request("N02", "CFG", {"INT": 10}))
+        await asyncio.sleep(0.02)
+        report(fake)              # this first message to the node gets lost
+        await asyncio.sleep(0.3)
+        assert len(fake.sent) == 1 and not task.done()
+        fake.reply = lambda frame: Frame("ACK", "N02", 7, {"REF": str(frame.seq), "OK": "1"})
+        report(fake, 6)
+        await asyncio.wait_for(task, 0.5)
+        return fake.sent
+
+    sent = run(scenario())
+    assert len(sent) == 2 and sent[0] == sent[1]  # same number: the node applies it once
+
+
+def test_a_sleeping_node_that_never_reports_times_out():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = sleeper(link, interval=0.03)
+        with pytest.raises(TimeoutError):
+            await link.request("N02", "CFG", {"INT": 10})
+        return fake.sent
+
+    assert run(scenario()) == []
+
+
+def test_a_node_that_has_just_reported_is_reached_at_once():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = sleeper(link)
+        fake.reply = lambda frame: Frame("ACK", "N02", 6, {"REF": str(frame.seq), "OK": "1"})
+        report(fake)
+        await asyncio.wait_for(link.request("N02", "CFG", {"INT": 10}), 0.3)
+
+    run(scenario())
+
+
+def test_no_message_is_sent_to_a_node_that_is_about_to_sleep():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = sleeper(link)
+        link.last_heard["N02"] = asyncio.get_running_loop().time() - 1.0
+        task = asyncio.ensure_future(link.request("N02", "CFG", {"INT": 10}))
+        await asyncio.sleep(0.1)
+        task.cancel()
+        return fake.sent
+
+    assert run(scenario()) == []
+
+
+def restarts_seen(frames):
+    restarted = []
+
+    async def scenario():
+        link = LinkManager(lambda frame, t: None)
+        link.on_restart = restarted.append
+        fake = FakeTransport()
+        link.attach(fake)
+        for ftype, seq, fields in frames:
+            fake.on_line(fake, protocol.encode(Frame(ftype, "N02", seq, fields)))
+
+    run(scenario())
+    return len(restarted)
+
+
+def test_a_restart_soon_after_the_start_is_noticed():
+    def tel(seq, up):
+        return ("TEL", seq, {"SR": "600", "UP": str(up)})
+
+    hello = ("HELLO", 0, {"FW": "1"})
+    assert restarts_seen([hello, tel(1, 2), tel(2, 62), tel(3, 122)]) == 0      # the first start
+    assert restarts_seen([hello, tel(1, 2), tel(2, 62), hello, tel(1, 2)]) == 1
+    assert restarts_seen([hello, tel(1, 2), tel(2, 62), tel(1, 2), tel(2, 62)]) == 1     # HELLO lost
+    assert restarts_seen([tel(9, 500), tel(11, 620), tel(10, 618)]) == 0        # a late frame
+    ack = ("ACK", 2, {"REF": "7", "OK": "1"})
+    assert restarts_seen([tel(40, 500), ack, tel(3, 6), tel(4, 66)]) == 1       # an answer is heard first
+
+
+def test_signal_lines_mark_the_link_as_radio():
+    async def scenario():
+        link = LinkManager(lambda frame, t: None)
+        fake = FakeTransport()
+        link.attach(fake)
+        report(fake)
+        assert not link.is_radio("N02")
+        fake.on_line(fake, "# RSSI -70")
+        return link.is_radio("N02")
+
+    assert run(scenario())
+
+
+def test_commands_to_different_nodes_share_one_radio():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = FakeTransport()
+        link.attach(fake)
+        link.radio.add("fake")
+        link.routes.update(N01="fake", W01="fake")
+        waiting = 0
+        most = 0
+
+        def reply(frame):
+            nonlocal waiting, most
+            waiting += 1
+            most = max(most, waiting)
+
+            def answer():
+                nonlocal waiting
+                waiting -= 1
+                fake.on_line(fake, protocol.encode(Frame("ACK", frame.node, 1, {"REF": str(frame.seq), "OK": "1"})))
+            asyncio.get_running_loop().call_later(0.05, answer)
+
+        fake.reply = reply
+        await asyncio.gather(link.request("N01", "CFG", {"INT": 10}), link.request("W01", "CFG", {"DRY": 90}),
+                             link.request("W01", "CMD", {"PUMP": 0}))
+        return most, len(fake.sent)
+
+    assert run(scenario()) == (1, 3)
+
+
+def test_a_sleeping_node_does_not_hold_up_the_others():
+    async def scenario():
+        link = LinkManager(lambda f, t: None)
+        fake = sleeper(link, interval=5)
+        link.sleeps = lambda node: node == "N02"
+        link.routes["W01"] = "fake"
+        fake.reply = lambda frame: Frame("ACK", frame.node, 6, {"REF": str(frame.seq), "OK": "1"})
+        slow = asyncio.ensure_future(link.request("N02", "CFG", {"INT": 10}))
+        await asyncio.sleep(0.02)
+        await asyncio.wait_for(link.request("W01", "CMD", {"PUMP": 0}), 1)
+        assert not slow.done()
+        report(fake)
+        await asyncio.wait_for(slow, 1)
+
+    run(scenario())

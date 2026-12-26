@@ -47,7 +47,7 @@ function MonthTooltip({ active, payload }: {
 
 function WaterSavings() {
   const { zones } = useStore();
-  const realZones = Object.values(zones).filter((z) => z.id !== "SIM");
+  const realZones = Object.values(zones).filter((z) => !z.id.startsWith("SIM") && !z.monitor_only);
   const zoneList = realZones.length ? realZones : Object.values(zones);
   const [zoneId, setZoneId] = useState(zoneList[0]?.id ?? "Z1");
   const [period, setPeriod] = useState<Period>("12");

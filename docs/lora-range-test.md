@@ -107,6 +107,164 @@ straight line from the receiver.
 - The new restart warning fired at 18:43:08, in the middle of the 3-minute
   silence at the edge: part of that gap was the node losing power, not range.
 
+## App test, three walks — 25 Dec 2026, 15:57–16:30
+
+First test with the phone app: a GPS distance for every packet (GPS accuracy
+about ±1-2 m, no gaps in the track). Node N01 sent a report every 5 s and was
+carried out and back three times. Lost packets are counted from the sequence
+numbers and placed evenly between the packets heard on each side. The receiver
+was on a house terrace beside the laptop, in an area of scattered houses and
+trees; the node was carried the same way on every walk. Heights above the ground
+(user's estimate): receiver about 10 m, node 2.5 m.
+
+| Distance | Heard / sent | Delivery | Average signal |
+|---|---|---|---|
+| 0–25 m | 41 / 43 | 95 % | -89 dBm |
+| 25–50 m | 36 / 38 | 95 % | -99 dBm |
+| 50–75 m | 50 / 65 | 77 % | -100 dBm |
+| 75–100 m | 41 / 68 | 60 % | -101 dBm |
+| 100–125 m | 39 / 61 | 64 % | -101 dBm |
+| 125–150 m | 39 / 61 | 64 % | -102 dBm |
+| 150–159 m | 9 / 58 | 16 % | -102 dBm |
+
+- Farthest packet: 159 m, the farthest point walked. Total 255 of 394 (65 %).
+- The walks differ a lot. At 125–150 m the third walk out got 19 of 19
+  packets; the second walk out got 7 of 23. At 75–100 m the middle part of the
+  second walk got only 12 of 32. The paths were different: see below.
+- At 150–159 m delivery was low on every walk, so about 150 m was the edge.
+- The sequence numbers never restarted: no gap came from a node power loss.
+- The signal reading stays at -101 to -103 dBm from about 75 m on while
+  delivery changes, so it cannot be used to predict the edge. It may be
+  showing the noise level at the receiver (not tested).
+
+**Houses in the way.** The packets were placed on a satellite photo, and a
+packet counts as blocked if the straight line to the receiver crosses a house
+outline:
+
+| Distance | Clear line | House in the way |
+|---|---|---|
+| 50–75 m | 41 / 46 = 89 % | 9 / 18 = 50 % |
+| 75–100 m | 38 / 52 = 73 % | 3 / 15 = 20 % |
+| 100–125 m | 38 / 48 = 79 % | 1 / 15 = 7 % |
+| 50–150 m together | 156 / 207 = 75 % | 13 / 48 = 27 % |
+
+- Most of the outlines were drawn by eye from the photo (about ±3 m), and the
+  photo is older than some houses, so "clear" can still hide a new house.
+  Trees were not counted.
+- Houses explain part of the gaps, not most: of the 86 packets lost at
+  50–150 m, 35 had a house in the way and 51 did not. Most of those 51 were on
+  the second walk, many at one spot about 125 m to the south-west.
+- Beyond 150 m only 9 of 58 packets arrived although no house on the photo was
+  in the way, so houses do not explain that limit.
+
+## Two evening walks on open ground — 25 Dec 2026
+
+Same app, node and settings as the afternoon, at two other places. One walk
+out and back in a nearly straight line each time. Heights are the user's
+estimates above the ground. Surroundings are read from a satellite photo that
+may be old.
+
+| | Evening 1, 19:18–19:26 | Evening 2, 19:47–20:22 |
+|---|---|---|
+| Place | open flat plots with roads | open dry ground, scattered bushes |
+| Receiver height | 0.5 m | 2 m |
+| Node height | 2.5 m | 2.5 m |
+| Farthest point walked | 122 m | 406 m |
+| Farthest packet | 122 m (limit not reached) | **401 m** |
+| Heard / sent | 90 / 98 = 92 % | 335 / 417 = 80 % |
+
+Evening 2 by distance, both directions together:
+
+| Distance | Heard / sent | Delivery |
+|---|---|---|
+| 0–100 m | 86 / 86 | 100 % |
+| 100–150 m | 42 / 44 | 95 % |
+| 150–200 m | 42 / 47 | 89 % |
+| 200–250 m | 42 / 44 | 95 % |
+| 250–300 m | 38 / 50 | 76 % |
+| 300–350 m | 23 / 34 | 68 % |
+| 350–400 m | 61 / 81 | 75 % |
+| 400–406 m | 1 / 31 | 3 % |
+
+- 96 % (212 of 221) arrived within 250 m.
+- At 406 m nothing was heard for about 2 minutes while the node kept sending
+  (its sequence numbers ran on), so that was range and not a node fault.
+- Evening 1: the antenna was tightened during the stop at about 104 m.
+- Evening 2: seven packets in a row were lost at 244–255 m on the way out. The
+  antenna was moved there and packets returned; the way back had no such gap.
+  How it was moved is not recorded, so this is a hint and not proof.
+- An attempt between the two walks is not counted: the node was silent.
+
+### What the heights say
+
+- **Height does not explain the short afternoon range.** The receiver was
+  highest then (10 m) and the range was the shortest (159 m). Obstacles are the
+  likelier reason: houses, trees, perhaps the terrace itself.
+- Over flat ground, four times the receiver height should give about 12 dB more
+  signal, or about twice the range. By that rule the 0.5 m receiver would have
+  reached roughly 200 m. This is an estimate: that walk stopped at 122 m.
+- Height changes the straight-line distance by under 0.2 m beyond 100 m, so
+  the distances above need no correction.
+
+### The signal is far weaker than it should be
+
+Free-space signal for 22 dBm and simple 0 dBi antennas, against the readings
+(height difference included):
+
+| Horizontal distance | Expected | Evening 1 | Evening 2 |
+|---|---|---|---|
+| about 2–3 m | about -18 dBm | -52 to -73 dBm | -68 dBm (one packet) |
+| about 10 m | about -29 dBm | -81 to -94 dBm | -78 to -85 dBm |
+
+- That is roughly 35–65 dB missing even close to the receiver, with no building
+  in the way. Height, houses and distance cannot explain it.
+- Farther out the readings level off at about -106 dBm. That is probably the
+  noise level, so they say little about the real signal there.
+- Checked on photos the same night: both antennas have a centre pin and both
+  radios have a centre hole, so the connector types match (SMA, not RP-SMA).
+- Both antennas are marked "825". If that means 825 MHz, they are tuned a
+  little below our 866 MHz, which would cost some signal but not this much.
+- Still open, none tested yet: a bad contact or joint inside an antenna or
+  socket, a damaged radio, or a reading that is not calibrated. The strongest
+  reading in any test so far is -46 dBm, even with the units side by side.
+- The E220-900T22D manual points the same way. It gives 5 km in clear open
+  ground at 2.4 kbps with 5 dBi antennas 2.5 m high. Scaled to 2.2 dBi
+  antennas and a 2 m receiver over flat ground, that is about 3.2 km. We got
+  401 m, which is about 36 dB short.
+- The manual confirms our settings and the reading: channel 16 = 866.125 MHz,
+  2.4 kbps, 22 dBm, 5 V supply, signal = -(256 - byte) dBm.
+- It also warns that 5 V on the signal pins may burn the module, and the
+  prototype still runs without the resistor dividers. Damage is possible, not
+  shown. The dividers should be fitted before more tests of new modules.
+- The antenna sheet from the shop page (user) says 860–928 MHz, 2.2 dBi, SMA
+  male, so the antennas suit 866 MHz. It does not explain the "825" marking.
+- Next: check both antennas and connectors, then swap one part at a time at a
+  fixed 3 m and compare the readings.
+
+## Bench checks — 25 Dec 2026, 22:38–23:40
+
+Both units indoors, about 3 m apart.
+
+| Check | Result |
+|---|---|
+| Signal on the floor, before touching anything | -73 to -78 dBm |
+| While Node A's antenna was wiggled | -91 to -63 dBm; about -62 dBm later |
+| While the receiver's antenna was wiggled | -73 to -77 dBm |
+| Node A on a power bank, 5 s reports, no sleep | 358 of 358 in 29.9 min, no restart, no switch-off |
+| Commands to N01, before | the first 4 failed, 3 tries each |
+| Commands to N01, after Node A was handled and restarted | 8 of 8, all on the first try, median 1.4 s |
+| The same with receiver firmware 2.1.1 (no 5 V on the radio's RXD) | 8 of 8, all on the first try, median 1.4 s |
+| The same with 2.1.1 on both units | 12 of 12, all on the first try, median 1.4 s |
+
+- The jump while wiggling Node A's antenna suggests a loose contact there; it
+  was not confirmed. The user chose not to look further into the range.
+- While commands failed, reports still arrived, and the receiver's radio did
+  go into sending (it missed 5 of 5 reports during timed bursts, 0 of 4
+  without). So the fault was on Node A's receiving side. The user found a
+  loose wire there and pushed it back in; commands worked again after that.
+- Commands had last worked on 16 Dec, so **test a command, not only the
+  reports, before every demo.**
+
 ## Commands over LoRa — 7 Dec 2026, 00:25
 
 `gateway/tools/lora_cmd_test.py COM10 --interval 5`: settings commands

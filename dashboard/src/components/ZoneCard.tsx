@@ -1,10 +1,10 @@
-import { CloudRain, Droplets, Gauge, Hand, Power, Sprout, Waves } from "lucide-react";
+import { CloudRain, Droplets, Gauge, Hand, Power, Radio, Sprout, Waves } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { api, type Zone } from "../api";
-import { pct, signed, SOURCE_LABEL } from "../format";
+import { api, type Node, type Zone } from "../api";
+import { ago, pct, signed, SOURCE_LABEL } from "../format";
 import { useStore } from "../store";
-import { Notice, Segmented, StatusIcon } from "./ui";
+import { Battery, Notice, Segmented, StatusIcon } from "./ui";
 
 function SoilGauge({ soil, start, stop }: { soil: number | null; start: number; stop: number }) {
   return (
@@ -15,6 +15,26 @@ function SoilGauge({ soil, start, stop }: { soil: number | null; start: number; 
     >
       <div className="band" style={{ left: `${start}%`, width: `${Math.max(0, stop - start)}%` }} />
       <div className="fill" style={{ width: `${soil ?? 0}%` }} />
+    </div>
+  );
+}
+
+/** For a zone without watering: how each of its nodes is doing. */
+function SensorStats({ members }: { members: Node[] }) {
+  return (
+    <div className="zone-stats" style={{ marginTop: 12 }}>
+      {members.map((n) => (
+        <div className="stat" key={n.id}>
+          <div className="label">
+            <Radio size={13} /> {n.name}
+          </div>
+          <div className="value">{n.online ? "Connected" : "No signal"}</div>
+          <div className="row tiny muted" style={{ gap: 8 }}>
+            {n.latest?.battery_pct != null && <Battery pct={n.latest.battery_pct} />}
+            <span>heard {ago(n.last_seen)}</span>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -52,15 +72,19 @@ export function ZoneCard({ zone }: { zone: Zone }) {
           <span className="tag brand">{zone.crop_label}</span>
           {simulated && <span className="tag sim">Simulated</span>}
         </div>
-        <Segmented
-          label="Control mode"
-          value={zone.mode}
-          options={[
-            { value: "auto", label: "Auto" },
-            { value: "manual", label: "Manual" },
-          ]}
-          onChange={(mode) => run(() => api.updateZone(zone.id, { mode }))}
-        />
+        {zone.monitor_only ? (
+          <span className="tag">Measuring only</span>
+        ) : (
+          <Segmented
+            label="Control mode"
+            value={zone.mode}
+            options={[
+              { value: "auto", label: "Auto" },
+              { value: "manual", label: "Manual" },
+            ]}
+            onChange={(mode) => run(() => api.updateZone(zone.id, { mode }))}
+          />
+        )}
       </div>
 
       {members.length === 0 ? (
@@ -74,7 +98,7 @@ export function ZoneCard({ zone }: { zone: Zone }) {
               </div>
               <div className="hero-value tabular">{pct(d.soil_pct ?? null)}</div>
             </div>
-            {threshold && (
+            {threshold && !zone.monitor_only && (
               <div style={{ textAlign: "right" }}>
                 <div className="hero-label">Today's threshold</div>
                 <div className="tabular" style={{ fontSize: "1.5rem", fontWeight: 650 }}>
@@ -84,7 +108,7 @@ export function ZoneCard({ zone }: { zone: Zone }) {
             )}
           </div>
 
-          {threshold && (
+          {threshold && !zone.monitor_only && (
             <>
               <SoilGauge soil={d.soil_pct ?? null} start={threshold.value} stop={threshold.stop_at} />
               <div className="gauge-caption tiny muted">
@@ -94,6 +118,9 @@ export function ZoneCard({ zone }: { zone: Zone }) {
             </>
           )}
 
+          {zone.monitor_only ? (
+            <SensorStats members={members} />
+          ) : (
           <div className="zone-stats">
             <div className="stat">
               <div className="label">
@@ -103,7 +130,7 @@ export function ZoneCard({ zone }: { zone: Zone }) {
                 {zone.pump_on ? <Gauge size={18} className="spin" /> : null}
                 {zone.pump_on ? "Running" : "Off"}
               </div>
-              <div className="tiny muted">{pumpNode ? `via ${pumpNode.name}` : "no pump node"}</div>
+              <div className="tiny muted">{pumpNode ? `via ${pumpNode.name}${pumpNode.capabilities.includes("PUMP2") ? `, pump ${d.pump_ch ?? 1}` : ""}` : "no pump node"}</div>
             </div>
             <div className="stat">
               <div className="label">
@@ -115,6 +142,16 @@ export function ZoneCard({ zone }: { zone: Zone }) {
               </div>
             </div>
           </div>
+          )}
+          {!zone.monitor_only && members.some((n) => n.latest?.battery_pct != null) && (
+            <div className="row small" style={{ marginBottom: 10 }}>
+              {members.filter((n) => n.latest?.battery_pct != null).map((n) => (
+                <span key={n.id} className="row" style={{ gap: 6 }}>
+                  <Battery pct={n.latest!.battery_pct!} /> <span className="muted">{n.name}</span>
+                </span>
+              ))}
+            </div>
+          )}
 
           {d.reason && (
             <div className="row small" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
@@ -136,7 +173,7 @@ export function ZoneCard({ zone }: { zone: Zone }) {
             </div>
           )}
 
-          {threshold && (
+          {threshold && !zone.monitor_only && (
             <details className="explain">
               <summary>
                 <CloudRain size={15} /> Why {threshold.value.toFixed(0)}% today?
@@ -179,7 +216,7 @@ export function ZoneCard({ zone }: { zone: Zone }) {
             </details>
           )}
 
-          <div className="controls row">
+          {!zone.monitor_only && <div className="controls row">
             <Hand size={15} className="muted" />
             <span className="small muted">Manual</span>
             {[2, 5, 10].map((m) => (
@@ -191,7 +228,7 @@ export function ZoneCard({ zone }: { zone: Zone }) {
               Stop
             </button>
             {zone.mode === "manual" && manualLeft > 0 && <span className="tiny muted">{manualLeft} min left</span>}
-          </div>
+          </div>}
         </>
       )}
       {error && (

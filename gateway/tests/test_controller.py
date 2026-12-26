@@ -61,3 +61,9 @@ def test_lease_renewal():
     assert needs_lease_renewal(False, 0, 100)
     assert needs_lease_renewal(True, 120, 100)
     assert not needs_lease_renewal(True, 150, 100)
+
+
+def test_unknown_tank_level_blocks_automatic_watering_only():
+    d = decide(replace(BASE, soil_pct=10, tank_unknown=True))
+    assert d.want_on is False and d.level == "warning"
+    assert decide(replace(BASE, mode="manual", manual_until=20_000, tank_unknown=True)).want_on is True

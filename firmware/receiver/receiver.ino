@@ -29,7 +29,7 @@
 //     boot, so normal use leaves the saved settings alone.
 #define RECEIVER_CONFIGURE 0
 
-SoftwareSerial lora(LORA_RX_PIN, LORA_TX_PIN);
+E220Serial lora(LORA_RX_PIN, LORA_TX_PIN);
 
 char fromRadio[LINE_MAX + 1];
 uint8_t fromRadioLen = 0;
@@ -99,6 +99,7 @@ void pumpRadio() {
 }
 
 void setup() {
+  lora.release();  // no 5 V on the radio's RXD (see e220.h)
   pinMode(LED_PIN, OUTPUT);
   Serial.begin(BAUD);
   lora.begin(BAUD);
@@ -112,10 +113,8 @@ void setup() {
 #else
   // Transparent mode. The radio settings are kept in the module's own flash,
   // so they are not touched here (see RECEIVER_CONFIGURE above).
-  pinMode(LORA_M0_PIN, OUTPUT);
-  pinMode(LORA_M1_PIN, OUTPUT);
-  digitalWrite(LORA_M0_PIN, LOW);
-  digitalWrite(LORA_M1_PIN, LOW);
+  e220ModePin(LORA_M0_PIN, false);
+  e220ModePin(LORA_M1_PIN, false);
   delay(300);
   Serial.println(F("# NeerMithran LoRa receiver ready, 866.125 MHz"));
 #endif
